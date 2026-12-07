@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, Quality & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run check, Kover reports, and publishToMavenLocal
+        run: ./gradlew check koverXmlReport koverHtmlReport koverLog publishToMavenLocal -PwarningsAsErrors=true --stacktrace
+
+      - name: Upload Kover coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kover-reports
+          path: build/reports/kover/
+          if-no-files-found: ignore
+
+      - name: Upload test and Detekt reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-reports
+          path: |
+            **/build/reports/tests/
+            **/build/reports/detekt/
+          if-no-files-found: ignore
