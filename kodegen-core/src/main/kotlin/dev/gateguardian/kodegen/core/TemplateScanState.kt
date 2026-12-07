@@ -1,5 +1,12 @@
 package dev.gateguardian.kodegen.core
 
+internal enum class PlaceholderKind {
+    LITERAL,
+    STRING,
+    TYPE,
+    SNIPPET,
+}
+
 internal class TemplateScanState(
     val template: String,
     val args: Array<out Any>,

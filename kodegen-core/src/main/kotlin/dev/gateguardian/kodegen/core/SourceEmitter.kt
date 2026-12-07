@@ -12,6 +12,7 @@ package dev.gateguardian.kodegen.core
  * - `%L` / `%1L`: literal value
  * - `%S` / `%1S`: string literal escaped via [quoteStringLiteral]
  * - `%T` / `%1T`: symbol/type reference (triggers automatic dependency collection)
+ * - `%C` / `%1C`: nested [CodeSnippet] expanded recursively
  * - `%%`: literal `%`
  */
 @KodegenDsl
@@ -78,6 +79,15 @@ public abstract class SourceEmitter<S : SourceEmitter<S>> protected constructor(
         )
     }
 
+    protected fun emitSnippet(snippet: CodeSnippet) {
+        emitSnippetOps(
+            ops = ops,
+            snippet = snippet,
+            coerceSymbol = ::coerceSymbol,
+            quoteStringLiteral = ::quoteStringLiteral,
+        )
+    }
+
     /** Appends raw text on its own indented line without parsing `%` placeholders. */
     public fun rawLine(rawText: String): S {
         onContentAppended()
@@ -138,6 +148,13 @@ public abstract class SourceEmitter<S : SourceEmitter<S>> protected constructor(
         return self()
     }
 
+    /** Appends a [CodeSnippet] inline without a trailing newline. */
+    public fun emit(snippet: CodeSnippet): S {
+        onContentAppended()
+        emitSnippet(snippet)
+        return self()
+    }
+
     /**
      * Appends a formatted line followed by a newline.
      *
@@ -151,6 +168,16 @@ public abstract class SourceEmitter<S : SourceEmitter<S>> protected constructor(
         onContentAppended()
         if (template.isNotEmpty()) {
             emitTemplate(template, args)
+        }
+        ops += EmitterOp.NewLine
+        return self()
+    }
+
+    /** Appends a [CodeSnippet] followed by a newline. */
+    public fun line(snippet: CodeSnippet): S {
+        onContentAppended()
+        if (snippet.isNotEmpty()) {
+            emitSnippet(snippet)
         }
         ops += EmitterOp.NewLine
         return self()
@@ -191,7 +218,8 @@ public abstract class SourceEmitter<S : SourceEmitter<S>> protected constructor(
 
     /**
      * Formats [template] directly into a [String] without appending to this emitter.
-     * Supports `%L`, `%S`, positional forms, and `%%`. (`%T` requires rendering through a [SymbolResolver].)
+     * Supports `%L`, `%S`, `%C` (without `%T`), positional forms, and `%%`.
+     * (`%T` requires rendering through a [SymbolResolver].)
      */
     public fun format(
         template: String,

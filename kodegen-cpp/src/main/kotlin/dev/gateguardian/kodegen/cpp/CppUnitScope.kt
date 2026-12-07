@@ -2,6 +2,7 @@
 
 package dev.gateguardian.kodegen.cpp
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.core.InternalKodegenApi
 import dev.gateguardian.kodegen.core.KodegenDsl
 import dev.gateguardian.kodegen.core.KodegenInternal
@@ -19,6 +20,8 @@ public class CppUnitScope internal constructor(
     namespaceName: String,
     private val guard: CppHeaderGuard,
     pointerStyle: CppPointerStyle,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
 ) {
     private val escapedNamespace: String =
         if (namespaceName.isEmpty()) "" else escapeCppQualified(namespaceName)
@@ -30,6 +33,8 @@ public class CppUnitScope internal constructor(
             autoEmitHeaders = true,
             pointerStyle = pointerStyle,
             currentNamespace = escapedNamespace,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     private val sourceResolver =
         CppIncludeResolver(
@@ -38,6 +43,8 @@ public class CppUnitScope internal constructor(
             autoEmitHeaders = true,
             pointerStyle = pointerStyle,
             currentNamespace = escapedNamespace,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
 
     public val headerEmitter: CppEmitter =
@@ -104,6 +111,23 @@ public class CppUnitScope internal constructor(
         sourceResolver.registerLocalClass(CppSyntax.escapeIdent(name), escapedNamespace)
         headerEmitter.blankLine()
         headerEmitter.struct(name, spec)
+    }
+
+    public fun staticAssert(
+        conditionTemplate: String,
+        message: String? = null,
+        vararg args: Any,
+    ) {
+        headerEmitter.blankLine()
+        headerEmitter.staticAssert(conditionTemplate, message, *args)
+    }
+
+    public fun staticAssert(
+        condition: CodeSnippet,
+        message: String? = null,
+    ) {
+        headerEmitter.blankLine()
+        headerEmitter.staticAssert(condition, message)
     }
 
     /**

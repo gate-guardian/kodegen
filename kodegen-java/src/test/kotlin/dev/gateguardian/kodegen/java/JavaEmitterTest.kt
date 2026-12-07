@@ -218,8 +218,7 @@ class JavaEmitterTest : FunSpec() {
 
                     public class class_ {
                         private int default_;
-                        public class_(int switch_) {
-                        }
+                        public class_(int switch_) {}
                         public void new_(boolean final_) {
                             try {
                                 return;
@@ -314,8 +313,7 @@ class JavaEmitterTest : FunSpec() {
                      * and handles %L
                      */
                     @Query("LIKE '%foo%'")
-                    public class QuerySpec {
-                    }
+                    public class QuerySpec {}
                     """,
                 )
             }
@@ -374,8 +372,7 @@ class JavaEmitterTest : FunSpec() {
 
                     public class var_<yield_> {
                         private int record;
-                        public var_(int permits) {
-                        }
+                        public var_(int permits) {}
                         public int sealed() {
                             return record;
                         }
@@ -395,8 +392,7 @@ class JavaEmitterTest : FunSpec() {
                     """
                     package com.example;
 
-                    public interface yield_<permits_> {
-                    }
+                    public interface yield_<permits_> {}
                     """,
                 )
             }
@@ -502,8 +498,7 @@ class JavaEmitterTest : FunSpec() {
                     """
                     package com.example;
 
-                    class HelperOne {
-                    }
+                    class HelperOne {}
                     """,
                 )
 

@@ -83,14 +83,14 @@ public class JavaEmitter(
     ): JavaEmitter {
         val built = JavaClassSpec().apply(spec)
         emitSpecPreamble(built)
-        val mods = built.explicitModifiers ?: listOf(JavaModifier.PUBLIC)
+        val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
         return emitClassDecl(
             name = name,
             modifiers = mods,
             typeParams = built.typeParams,
             extends = built.superClass,
             implements = built.interfaces,
-            body = built.bodyBlock ?: {},
+            body = built.bodyBlock,
         )
     }
 
@@ -99,14 +99,15 @@ public class JavaEmitter(
         spec: JavaInterfaceSpec.() -> Unit = {},
     ): JavaEmitter {
         val built = JavaInterfaceSpec().apply(spec)
+        val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
+        validateInterfaceModifiers(name, mods)
         emitSpecPreamble(built)
-        val mods = built.explicitModifiers ?: listOf(JavaModifier.PUBLIC)
         return emitInterfaceDecl(
             name = name,
             modifiers = mods,
             typeParams = built.typeParams,
             extends = built.superInterfaces,
-            body = built.bodyBlock ?: {},
+            body = built.bodyBlock,
         )
     }
 
@@ -115,12 +116,13 @@ public class JavaEmitter(
         spec: JavaEnumSpec.() -> Unit = {},
     ): JavaEmitter {
         val built = JavaEnumSpec().apply(spec)
+        val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
+        validateEnumModifiers(name, mods)
         emitSpecPreamble(built)
-        val mods = built.explicitModifiers ?: listOf(JavaModifier.PUBLIC)
         val safeName = JavaSyntax.escapeTypeIdent(name)
         registerDeclaredType(safeName, mods)
         emitTypeHeader(mods, "enum", safeName, emptyList(), null, built.interfaces)
-        return enterTypeBody(built.bodyBlock ?: {})
+        return enterTypeBody(built.bodyBlock)
     }
 
     public fun record(
@@ -164,13 +166,13 @@ public class JavaEmitter(
             built.fieldType
                 ?: throw IllegalArgumentException("Java field '$name' requires type(...)")
         emitSpecPreamble(built)
-        val mods = built.explicitModifiers ?: listOf(JavaModifier.PRIVATE)
+        val mods = built.resolveModifiers(JavaVisibility.PRIVATE)
         emitModifiers(mods)
         emitSymbol(resolvedType)
         emitRaw(" ${JavaSyntax.escapeIdent(name)}")
-        built.initTemplate?.let { tmpl ->
+        built.initSnippet?.let { snippet ->
             emitRaw(" = ")
-            emit(tmpl, *built.initArgs)
+            emit(snippet)
         }
         return stmt("")
     }
@@ -180,15 +182,16 @@ public class JavaEmitter(
         spec: JavaConstructorSpec.() -> Unit = {},
     ): JavaEmitter {
         val built = JavaConstructorSpec().apply(spec)
+        val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
+        validateConstructorModifiers(name, mods)
         emitSpecPreamble(built)
-        val mods = built.explicitModifiers ?: listOf(JavaModifier.PUBLIC)
         return emitConstructor(
             name = name,
             modifiers = mods,
             typeParams = built.typeParams,
             params = built.params,
             throws = built.throwsTypes,
-            body = built.bodyBlock ?: {},
+            body = built.bodyBlock,
         )
     }
 
@@ -213,31 +216,51 @@ public class JavaEmitter(
         val built = JavaMethodSpec().apply(spec)
         emitSpecPreamble(built)
         val methodBody = built.bodyBlock
-        return if (methodBody == null) {
-            val mods = built.explicitModifiers ?: emptyList()
-            emitMethodDecl(
-                name = name,
-                returnType = built.returnType,
-                modifiers = mods,
-                typeParams = built.typeParams,
-                params = built.params,
-                throws = built.throwsTypes,
-            )
-        } else {
-            val mods = built.explicitModifiers ?: listOf(JavaModifier.PUBLIC)
-            emitMethod(
-                name = name,
-                returnType = built.returnType,
-                modifiers = mods,
-                typeParams = built.typeParams,
-                params = built.params,
-                throws = built.throwsTypes,
-                body = methodBody,
-            )
+        return when {
+            methodBody != null -> {
+                val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
+                emitMethod(
+                    name = name,
+                    returnType = built.returnType,
+                    modifiers = mods,
+                    typeParams = built.typeParams,
+                    params = built.params,
+                    throws = built.throwsTypes,
+                    body = methodBody,
+                )
+            }
+
+            built.hasEmptyBody -> {
+                val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
+                emitMethodSignature(
+                    name = name,
+                    returnType = built.returnType,
+                    modifiers = mods,
+                    typeParams = built.typeParams,
+                    params = built.params,
+                    throws = built.throwsTypes,
+                )
+                emitRaw(" ")
+                emptyBodyBlock()
+            }
+
+            else -> {
+                val mods = built.resolveModifiers(JavaVisibility.PACKAGE_PRIVATE)
+                emitMethodDecl(
+                    name = name,
+                    returnType = built.returnType,
+                    modifiers = mods,
+                    typeParams = built.typeParams,
+                    params = built.params,
+                    throws = built.throwsTypes,
+                )
+            }
         }
     }
 
     internal fun emitBlockBody(body: JavaEmitter.() -> Unit): JavaEmitter = bodyBlock(body)
+
+    internal fun emitEmptyBody(): JavaEmitter = emptyBodyBlock()
 
     public fun render(): String {
         val preamble =

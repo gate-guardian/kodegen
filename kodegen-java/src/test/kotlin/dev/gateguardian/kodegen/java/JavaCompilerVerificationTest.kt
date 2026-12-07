@@ -1,5 +1,7 @@
 package dev.gateguardian.kodegen.java
 
+import dev.gateguardian.kodegen.core.CodeSnippet
+import dev.gateguardian.kodegen.core.joinToSnippet
 import dev.gateguardian.kodegen.jvm.JvmType
 import dev.gateguardian.kodegen.testing.writeSourceFiles
 import io.kotest.assertions.withClue
@@ -12,6 +14,7 @@ import java.io.Serializable
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.SQLException
 import javax.tools.ToolProvider
 
 class JavaCompilerVerificationTest : FunSpec() {
@@ -126,6 +129,54 @@ class JavaCompilerVerificationTest : FunSpec() {
                     restrictedEnumFile,
                     restrictedYieldFile,
                 )
+            compileWithJavac(workDir, paths)
+        }
+
+        test("generated modifier shortcuts, multi-catch, snippets, and compact empty bodies compile with javac") {
+            val workDir = Files.createDirectory(dir.resolve("javac-ergonomics"))
+            val file =
+                javaFile("com.example", "Ergonomics") {
+                    classDecl("Ergonomics") {
+                        final()
+                        body {
+                            field("ITEMS") {
+                                static()
+                                final()
+                                type(JavaTypes.parameterized(List::class, String::class))
+                                val args =
+                                    listOf(
+                                        CodeSnippet.of("%S", "x"),
+                                        CodeSnippet.of("%S", "y"),
+                                    ).joinToSnippet(", ")
+                                init(CodeSnippet.of("%T.of(%C)", List::class, args))
+                            }
+                            constructor("Ergonomics") {
+                                private()
+                            }
+                            method("noop") {
+                                static()
+                                emptyBody()
+                            }
+                            method("handle") {
+                                static()
+                                returns<Int>()
+                                param<Boolean>("fail")
+                                body {
+                                    tryBlock {
+                                        ifBlock("fail") {
+                                            stmt("throw new %T(%S)", IOException::class, "io")
+                                        }
+                                        stmt("throw new %T(%S)", SQLException::class, "sql")
+                                    }.catchMulti(IOException::class, SQLException::class, varName = "ignored")
+                                    rawStmt("int mod = 10 % 3")
+                                    ret("ITEMS.size() + mod")
+                                }
+                            }
+                        }
+                    }
+                }
+
+            val paths = writeSourceFiles(workDir, file)
             compileWithJavac(workDir, paths)
         }
     }

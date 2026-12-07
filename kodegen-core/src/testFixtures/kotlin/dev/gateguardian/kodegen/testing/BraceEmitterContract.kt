@@ -71,8 +71,11 @@ fun <E : BraceEmitter<E>> braceEmitterContract(
                     e.line()
                     e.rawLine("c % 4\nd % 5")
                     e.unindentedRawLine("#raw 100%\n#end")
+                    e.rawStmt("int r = a % b")
                 }
-                renderEmitter(e) shouldBe "    a % 2\n    b % 3\n    c % 4\n    d % 5\n#raw 100%\n#end\n"
+                val term = expectedStatementTerminator
+                renderEmitter(e) shouldBe
+                    "    a % 2\n    b % 3\n    c % 4\n    d % 5\n#raw 100%\n#end\n    int r = a % b$term\n"
             }
 
             test("ignores leading blank lines and collapses consecutive blank lines") {

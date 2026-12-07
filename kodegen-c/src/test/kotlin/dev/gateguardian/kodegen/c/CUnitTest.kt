@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.c
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.testing.assertSourceFile
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -236,6 +237,114 @@ class CUnitTest : FunSpec() {
                         }
                     }
                 }
+            }
+
+            test("supports pre-include defines, preserved local header order, union, and staticAssert in unit") {
+                val unit =
+                    cUnit(
+                        name = "bridge",
+                        guard = CHeaderGuard.Macro("BRIDGE_H"),
+                        sortLocalHeaders = false,
+                    ) {
+                        header {
+                            requirePreIncludeDefine("BRIDGE_ENABLE_HOOKS", "1")
+                            requireLocalHeader("z_first.h")
+                            requireLocalHeader("a_second.h")
+                        }
+                        source {
+                            requirePreIncludeDefine("_POSIX_C_SOURCE", "200809L")
+                        }
+                        union("BridgeVal") {
+                            field(CType.INT32, "i")
+                            field(CType.FLOAT, "f")
+                        }
+                        staticAssert("sizeof(%T) == 4", "BridgeVal must be 4 bytes", CType.structRef("BridgeVal"))
+                        staticAssert(CodeSnippet.of("4 == 4"), "sanity", keyword = "BRIDGE_ASSERT")
+                        function("bridge_ok") {
+                            returns(CType.BOOL)
+                            body { ret("true") }
+                        }
+                    }
+
+                assertSourceFile(
+                    unit.header,
+                    "bridge.h",
+                    """
+                        #ifndef BRIDGE_H
+                        #define BRIDGE_H
+
+                        #define BRIDGE_ENABLE_HOOKS 1
+
+                        #include <assert.h>
+                        #include <stdbool.h>
+                        #include <stdint.h>
+                        #include "z_first.h"
+                        #include "a_second.h"
+
+                        #ifdef __cplusplus
+                        extern "C" {
+                        #endif
+
+                        typedef union BridgeVal {
+                            int32_t i;
+                            float f;
+                        } BridgeVal;
+
+                        static_assert(sizeof(BridgeVal) == 4, "BridgeVal must be 4 bytes");
+
+                        BRIDGE_ASSERT(4 == 4, "sanity");
+
+                        bool bridge_ok(void);
+
+                        #ifdef __cplusplus
+                        } /* extern "C" */
+                        #endif
+
+                        #endif /* BRIDGE_H */
+                        """,
+                )
+                assertSourceFile(
+                    unit.source,
+                    "bridge.c",
+                    """
+                        #define _POSIX_C_SOURCE 200809L
+
+                        #include "bridge.h"
+                        #include <stdbool.h>
+
+                        bool bridge_ok(void) {
+                            return true;
+                        }
+                        """,
+                )
+            }
+
+            test("registers unit union in sourceResolver so source does not emit external include") {
+                val unit =
+                    cUnit("u_unit", cppCompat = false) {
+                        union("Payload") {
+                            field(CType.INT32, "i")
+                            field(CType.FLOAT, "f")
+                        }
+                        function("read_payload") {
+                            returns(CType.INT32)
+                            param(CType.structRef("Payload", header = "external_payload.h").ptr, "p")
+                            body { ret("p->i") }
+                        }
+                    }
+
+                assertSourceFile(
+                    unit.source,
+                    "u_unit.c",
+                    """
+                        #include "u_unit.h"
+                        #include <stdint.h>
+
+                        int32_t read_payload(Payload *p) {
+                            return p->i;
+                        }
+                        """,
+                )
             }
         }
     }

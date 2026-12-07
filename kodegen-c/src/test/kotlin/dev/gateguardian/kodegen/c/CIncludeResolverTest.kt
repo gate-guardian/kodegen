@@ -33,7 +33,7 @@ class CIncludeResolverTest : FunSpec() {
 
             test("suppresses self-header and locally declared struct forward declarations") {
                 val resolver = CIncludeResolver(selfHeader = "node.h", isHeaderFile = true)
-                resolver.registerLocalStruct("Node")
+                resolver.registerLocalComposite("Node")
                 resolver.record(CType.structRef("Node", header = "external_node.h").ptr())
                 resolver.record(CType.structRef("SelfType", header = "node.h").ptr())
                 resolver.finalizeResolution()
@@ -92,9 +92,68 @@ class CIncludeResolverTest : FunSpec() {
                 shouldThrow<IllegalArgumentException> {
                     resolver.record(foreignSymbol)
                 }
-                shouldThrow<IllegalArgumentException> { resolver.registerLocalStruct(" ") }
+                shouldThrow<IllegalArgumentException> { resolver.registerLocalComposite(" ") }
                 shouldThrow<IllegalArgumentException> { resolver.addSystemHeader("") }
                 shouldThrow<IllegalArgumentException> { resolver.addLocalHeader("  ") }
+            }
+
+            test("emits pre-include defines before includes, deduplicates, and rejects conflicts") {
+                val resolver = CIncludeResolver(selfHeader = "api/widget.h", isHeaderFile = false)
+                resolver.addPreIncludeDefine("_POSIX_C_SOURCE", "200809L")
+                resolver.addPreIncludeDefine("WIDGET_ENABLE_CALLBACKS", "1")
+                resolver.addPreIncludeDefine("WIDGET_FLAG")
+                resolver.addPreIncludeDefine("STBI_MALLOC(sz)", "my_malloc(sz)")
+                resolver.addPreIncludeDefine("_POSIX_C_SOURCE", "200809L")
+                resolver.record(CType.BOOL)
+                resolver.finalizeResolution()
+
+                resolver.renderedHeader() shouldBe
+                    """
+                    #define _POSIX_C_SOURCE 200809L
+                    #define WIDGET_ENABLE_CALLBACKS 1
+                    #define WIDGET_FLAG
+                    #define STBI_MALLOC(sz) my_malloc(sz)
+
+                    #include "api/widget.h"
+                    #include <stdbool.h>
+
+
+                    """.trimIndent()
+
+                shouldThrow<IllegalArgumentException> {
+                    resolver.addPreIncludeDefine("_POSIX_C_SOURCE", "199309L")
+                }
+                shouldThrow<IllegalArgumentException> { resolver.addPreIncludeDefine(" ") }
+                shouldThrow<IllegalArgumentException> { resolver.addPreIncludeDefine("BAD\nNAME") }
+                shouldThrow<IllegalArgumentException> { resolver.addPreIncludeDefine("A B") }
+                shouldThrow<IllegalArgumentException> { resolver.addPreIncludeDefine(" FOO") }
+                shouldThrow<IllegalArgumentException> { resolver.addPreIncludeDefine("FOO\tBAR") }
+                shouldThrow<IllegalArgumentException> { resolver.addPreIncludeDefine("OK", "a\nb") }
+            }
+
+            test("preserves insertion order when sortLocalHeaders or sortSystemHeaders is false") {
+                val resolver =
+                    CIncludeResolver(
+                        sortLocalHeaders = false,
+                        sortSystemHeaders = false,
+                    )
+                resolver.addSystemHeader("winsock2.h")
+                resolver.addSystemHeader("windows.h")
+                resolver.addLocalHeader("zeta.h")
+                resolver.addLocalHeader("alpha.h")
+                resolver.record(CType.UINT32)
+                resolver.finalizeResolution()
+
+                resolver.renderedHeader() shouldBe
+                    """
+                    #include <winsock2.h>
+                    #include <windows.h>
+                    #include <stdint.h>
+                    #include "zeta.h"
+                    #include "alpha.h"
+
+
+                    """.trimIndent()
             }
         }
     }

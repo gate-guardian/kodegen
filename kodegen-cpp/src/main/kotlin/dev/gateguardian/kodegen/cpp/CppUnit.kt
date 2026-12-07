@@ -80,6 +80,8 @@ public fun cppHeader(
     fileHeader: String? = null,
     namespace: String = "",
     pointerStyle: CppPointerStyle = CppPointerStyle.ATTACH_TYPE,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
     body: CppEmitter.() -> Unit,
 ): SourceFile {
     val selfInclude = includePath ?: fileName.substringAfterLast('/')
@@ -91,6 +93,8 @@ public fun cppHeader(
             autoEmitHeaders = true,
             pointerStyle = pointerStyle,
             currentNamespace = escapedNs,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     val emitter =
         CppEmitter(resolver, pointerStyle).apply {
@@ -112,6 +116,8 @@ public fun cppUnit(
     includePath: String? = null,
     guard: CppHeaderGuard = CppHeaderGuard.PragmaOnce,
     pointerStyle: CppPointerStyle = CppPointerStyle.ATTACH_TYPE,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
     body: CppUnitScope.() -> Unit,
 ): CppUnitFiles {
     val scope =
@@ -123,6 +129,8 @@ public fun cppUnit(
             namespaceName = namespace,
             guard = guard,
             pointerStyle = pointerStyle,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     scope.body()
     return scope.buildFiles()

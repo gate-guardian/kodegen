@@ -1,7 +1,9 @@
 package dev.gateguardian.kodegen.c
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.testing.assertSourceFile
 import dev.gateguardian.kodegen.testing.braceEmitterContract
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 
 class CEmitterTest : FunSpec() {
@@ -182,6 +184,148 @@ class CEmitterTest : FunSpec() {
                         } Holder;
                         typedef int32_t (*Int4Ptr)[4];
                         int32_t (*get_handler(void))(void *);
+                        """,
+                )
+            }
+
+            test("supports packed structs, field alignment prefixes, union, unionVar, and staticAssert") {
+                val cb = CType.fnPtr(CType.VOID, listOf(CParam(CType.INT32)))
+                val file =
+                    cFile("layout.c", isHeaderFile = false) {
+                        requirePreIncludeDefine("_GNU_SOURCE")
+                        struct("PackedHeader") {
+                            pragmaPack(1)
+                            field(CType.UINT8, "tag")
+                            field(CType.UINT32, "len")
+                        }
+                        struct("SelfPacked") {
+                            pragmaPack(4)
+                            attribute("__attribute__((aligned(4)))")
+                            field(CType.structRef("SelfPacked").ptr, "next")
+                            field(CType.FLOAT[4], "vec", align = 16)
+                            field(CType.VOID_PTR, "handle", specifierPrefix = "AC_ALIGNAS(16)")
+                        }
+                        union("Value") {
+                            field(CType.INT64, "i64")
+                            field(CType.DOUBLE, "f64")
+                        }
+                        staticAssert("sizeof(%T) == 5", "header size", CType.structRef("PackedHeader"))
+                        staticAssert(
+                            CodeSnippet.of("sizeof(%T) == 8", CType.structRef("Value")),
+                            "union size",
+                            keyword = "_Static_assert",
+                        )
+                        function("cast_fn") {
+                            returns(cb)
+                            param(CType.VOID_PTR, "raw")
+                            body {
+                                unionVar("caster") {
+                                    field(CType.VOID_PTR, "ptr")
+                                    field(cb, "fn")
+                                }
+                                stmt("caster.ptr = raw")
+                                ret("caster.fn")
+                            }
+                        }
+                    }
+
+                assertSourceFile(
+                    file,
+                    "layout.c",
+                    """
+                        #define _GNU_SOURCE
+
+                        #include <assert.h>
+                        #include <stdint.h>
+
+                        #pragma pack(push, 1)
+                        typedef struct PackedHeader {
+                            uint8_t tag;
+                            uint32_t len;
+                        } PackedHeader;
+                        #pragma pack(pop)
+                        typedef struct SelfPacked SelfPacked;
+                        #pragma pack(push, 4)
+                        struct __attribute__((aligned(4))) SelfPacked {
+                            SelfPacked *next;
+                            _Alignas(16) float vec[4];
+                            AC_ALIGNAS(16) void *handle;
+                        };
+                        #pragma pack(pop)
+                        typedef union Value {
+                            int64_t i64;
+                            double f64;
+                        } Value;
+                        static_assert(sizeof(PackedHeader) == 5, "header size");
+                        _Static_assert(sizeof(Value) == 8, "union size");
+                        void (*cast_fn(void *raw))(int32_t) {
+                            union {
+                                void *ptr;
+                                void (*fn)(int32_t);
+                            } caster;
+                            caster.ptr = raw;
+                            return caster.fn;
+                        }
+                        """,
+                )
+
+                val e = CEmitter()
+                shouldThrow<IllegalArgumentException> {
+                    e.struct("Bad") { pragmaPack(3) }
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.struct("Bad") { field(CType.INT32, "x", align = 3) }
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.struct("Bad") { field(CType.INT32, "x", specifierPrefix = " ") }
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.struct("Bad") { attribute("") }
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.staticAssert("1", "msg", keyword = " ")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.staticAssert("1", "msg", keyword = "bad\nkw")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.staticAssert("1", "msg", keyword = "a b")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.staticAssert("1", "msg", keyword = "123bad")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.staticAssert("1", "msg", keyword = "FOO(x)")
+                }
+            }
+
+            test("registers local union and supports self-referential union in header") {
+                val file =
+                    cHeader("u.h", cppCompat = false) {
+                        union("SelfUnion") {
+                            field(CType.structRef("SelfUnion").ptr, "next")
+                            field(CType.INT32, "tag")
+                        }
+                        function("use_union") {
+                            param(CType.structRef("SelfUnion", header = "external_u.h").ptr, "u")
+                            returns(CType.VOID)
+                        }
+                    }
+
+                assertSourceFile(
+                    file,
+                    "u.h",
+                    """
+                        #pragma once
+
+                        #include <stdint.h>
+
+                        typedef union SelfUnion SelfUnion;
+                        union SelfUnion {
+                            SelfUnion *next;
+                            int32_t tag;
+                        };
+                        void use_union(SelfUnion *u);
                         """,
                 )
             }

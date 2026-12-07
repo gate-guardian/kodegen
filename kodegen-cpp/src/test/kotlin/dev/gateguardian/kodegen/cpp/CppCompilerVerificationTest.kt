@@ -34,6 +34,8 @@ class CppCompilerVerificationTest : FunSpec() {
                             field(statusRef, "status", "{}")
                         }
                     }
+                    staticAssert("sizeof(%T) == 1", "Status size", statusRef)
+                    staticAssert("sizeof(%T) == 4", null, CppType.UINT32)
                     function("make_buffer") {
                         returns(CppType.classRef("Buffer", namespace = "app::core"))
                         body { ret("Buffer{nullptr, 0, Status::Ok}") }

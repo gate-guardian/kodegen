@@ -198,5 +198,30 @@ public sealed interface CType : SymbolRef {
             name: String,
             style: CPointerStyle = CPointerStyle.ATTACH_NAME,
         ): String = CTypeFormatter.formatDeclarator(type, name, style)
+
+        /**
+         * Formats a C function prototype/definition declarator.
+         *
+         * [name] is formatted verbatim (consistent with [formatDeclarator]), while named [params]
+         * have C keywords escaped.
+         */
+        public fun formatFunctionDeclarator(
+            returnType: CType,
+            name: String,
+            params: List<CParam> = emptyList(),
+            style: CPointerStyle = CPointerStyle.ATTACH_NAME,
+            callingConvention: String = "",
+            multilineParams: Boolean = false,
+            indentUnit: String = "    ",
+        ): String =
+            CTypeFormatter.formatFunctionDeclarator(
+                returnType = returnType,
+                name = name,
+                params = params,
+                style = style,
+                callingConvention = callingConvention,
+                multilineParams = multilineParams,
+                indentUnit = indentUnit,
+            )
     }
 }

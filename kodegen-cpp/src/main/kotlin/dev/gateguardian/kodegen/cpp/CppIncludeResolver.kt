@@ -19,6 +19,8 @@ public class CppIncludeResolver(
     private val pointerStyle: CppPointerStyle = CppPointerStyle.ATTACH_TYPE,
     private val emitForwardDecls: Boolean = true,
     private val currentNamespace: String = "",
+    private val sortLocalHeaders: Boolean = true,
+    private val sortSystemHeaders: Boolean = true,
 ) : SymbolResolver {
     private data class ForwardKey(
         val namespace: String,
@@ -27,13 +29,32 @@ public class CppIncludeResolver(
         override fun compareTo(other: ForwardKey): Int = compareValuesBy(this, other, { it.namespace }, { it.name })
     }
 
-    private val systemHeaders = sortedSetOf<String>()
-    private val localHeaders = sortedSetOf<String>()
+    private val preIncludeDefines = linkedMapOf<String, String?>()
+    private val systemHeaders: MutableSet<String> = if (sortSystemHeaders) sortedSetOf() else linkedSetOf()
+    private val localHeaders: MutableSet<String> = if (sortLocalHeaders) sortedSetOf() else linkedSetOf()
     private val localClasses = linkedSetOf<ForwardKey>()
     private val forwardDecls = linkedMapOf<ForwardKey, CppForwardDecl>()
 
     internal val baseNamespace: String
         get() = currentNamespace
+
+    public fun addPreIncludeDefine(
+        name: String,
+        value: String? = null,
+    ) {
+        require(name.isNotBlank()) { "Macro name must not be blank" }
+        require(name.none(Char::isWhitespace)) { "Macro name must not contain whitespace: '$name'" }
+        if (value != null) {
+            require('\n' !in value && '\r' !in value) { "Macro value for '$name' must not contain line breaks" }
+        }
+        if (name in preIncludeDefines) {
+            require(preIncludeDefines[name] == value) {
+                "Conflicting pre-include define '$name': existing=${preIncludeDefines[name]}, new=$value"
+            }
+            return
+        }
+        preIncludeDefines[name] = value
+    }
 
     public fun registerLocalClass(
         name: String,
@@ -152,6 +173,7 @@ public class CppIncludeResolver(
 
     public override fun emitHeader(out: StringBuilder) {
         if (!autoEmitHeaders) return
+        emitCppPreIncludeDefines(out, preIncludeDefines)
         emitCppIncludeLines(out, isHeaderFile, selfHeader, systemHeaders, localHeaders)
         if (isHeaderFile && forwardDecls.isNotEmpty()) {
             emitCppForwardDecls(out, forwardDecls.values)

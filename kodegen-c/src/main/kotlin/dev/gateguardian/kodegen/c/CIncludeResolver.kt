@@ -13,6 +13,8 @@ public class CIncludeResolver(
     private val autoEmitHeaders: Boolean = true,
     private val pointerStyle: CPointerStyle = CPointerStyle.ATTACH_NAME,
     private val emitForwardDecls: Boolean = true,
+    private val sortLocalHeaders: Boolean = true,
+    private val sortSystemHeaders: Boolean = true,
 ) : SymbolResolver {
     private data class ForwardDecl(
         val tagName: String,
@@ -20,14 +22,33 @@ public class CIncludeResolver(
         val header: String?,
     )
 
-    private val systemHeaders = sortedSetOf<String>()
-    private val localHeaders = sortedSetOf<String>()
-    private val localStructs = linkedSetOf<String>()
+    private val preIncludeDefines = linkedMapOf<String, String?>()
+    private val systemHeaders: MutableSet<String> = if (sortSystemHeaders) sortedSetOf() else linkedSetOf()
+    private val localHeaders: MutableSet<String> = if (sortLocalHeaders) sortedSetOf() else linkedSetOf()
+    private val localComposites = linkedSetOf<String>()
     private val forwardStructs = linkedMapOf<String, ForwardDecl>() // typedefName -> ForwardDecl
 
-    public fun registerLocalStruct(name: String) {
-        require(name.isNotBlank()) { "Struct name must not be blank" }
-        localStructs += name
+    public fun addPreIncludeDefine(
+        name: String,
+        value: String? = null,
+    ) {
+        require(name.isNotBlank()) { "Macro name must not be blank" }
+        require(name.none(Char::isWhitespace)) { "Macro name must not contain whitespace: '$name'" }
+        if (value != null) {
+            require('\n' !in value && '\r' !in value) { "Macro value for '$name' must not contain line breaks" }
+        }
+        if (name in preIncludeDefines) {
+            require(preIncludeDefines[name] == value) {
+                "Conflicting pre-include define '$name': existing=${preIncludeDefines[name]}, new=$value"
+            }
+            return
+        }
+        preIncludeDefines[name] = value
+    }
+
+    public fun registerLocalComposite(name: String) {
+        require(name.isNotBlank()) { "Composite type name must not be blank" }
+        localComposites += name
     }
 
     public fun addSystemHeader(header: String) {
@@ -72,7 +93,7 @@ public class CIncludeResolver(
         type: CType.StructRef,
         insidePointer: Boolean,
     ) {
-        if (type.name in localStructs || (type.header != null && type.header == selfHeader)) return
+        if (type.name in localComposites || (type.header != null && type.header == selfHeader)) return
         val canForwardInHeader = isHeaderFile && insidePointer && emitForwardDecls
         val isExternalForwardable = !type.isSystem && type.forwardDeclare
         if (canForwardInHeader && isExternalForwardable) {
@@ -97,7 +118,7 @@ public class CIncludeResolver(
     public override fun finalizeResolution() {
         // Drop forward declarations for structs whose header is already included by value or locally declared.
         forwardStructs.entries.removeIf { (name, decl) ->
-            name in localStructs || (decl.header != null && decl.header in localHeaders)
+            name in localComposites || (decl.header != null && decl.header in localHeaders)
         }
     }
 
@@ -105,6 +126,8 @@ public class CIncludeResolver(
 
     public override fun emitHeader(out: StringBuilder) {
         if (!autoEmitHeaders) return
+
+        emitPreIncludeDefines(out)
 
         var wroteIncludes = false
         if (!isHeaderFile && !selfHeader.isNullOrBlank()) {
@@ -135,5 +158,17 @@ public class CIncludeResolver(
             }
             out.append('\n')
         }
+    }
+
+    private fun emitPreIncludeDefines(out: StringBuilder) {
+        if (preIncludeDefines.isEmpty()) return
+        for ((name, value) in preIncludeDefines) {
+            out.append("#define ").append(name)
+            if (value != null) {
+                out.append(' ').append(value)
+            }
+            out.append('\n')
+        }
+        out.append('\n')
     }
 }

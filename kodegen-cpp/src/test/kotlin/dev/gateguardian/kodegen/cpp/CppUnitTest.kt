@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.cpp
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.testing.assertSourceFile
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -166,6 +167,41 @@ class CppUnitTest : FunSpec() {
                         }
                     }
                 }
+            }
+
+            test("supports staticAssert and pre-include defines in cppUnit") {
+                val unit =
+                    cppUnit("check_unit", namespace = "app::check", sortLocalHeaders = false) {
+                        header {
+                            requirePreIncludeDefine("CHECK_ENABLED", "1")
+                            requireLocalHeader("z.hpp")
+                            requireLocalHeader("a.hpp")
+                        }
+                        staticAssert("sizeof(%T) == 4", "32-bit", CppType.UINT32)
+                        staticAssert(CodeSnippet.of("sizeof(%T) == 8", CppType.UINT64))
+                    }
+
+                assertSourceFile(
+                    unit.header,
+                    "check_unit.hpp",
+                    """
+                        #pragma once
+
+                        #define CHECK_ENABLED 1
+
+                        #include <cstdint>
+                        #include "z.hpp"
+                        #include "a.hpp"
+
+                        namespace app::check {
+
+                            static_assert(sizeof(std::uint32_t) == 4, "32-bit");
+
+                            static_assert(sizeof(std::uint64_t) == 8);
+
+                        } // namespace app::check
+                        """,
+                )
             }
         }
     }

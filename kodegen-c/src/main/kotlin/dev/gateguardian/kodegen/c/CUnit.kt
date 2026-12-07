@@ -2,6 +2,7 @@
 
 package dev.gateguardian.kodegen.c
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.core.InternalKodegenApi
 import dev.gateguardian.kodegen.core.KodegenDsl
 import dev.gateguardian.kodegen.core.KodegenInternal
@@ -38,6 +39,8 @@ public class CUnitScope internal constructor(
     private val guard: CHeaderGuard,
     private val cppCompat: Boolean,
     pointerStyle: CPointerStyle,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
 ) {
     private val headerResolver =
         CIncludeResolver(
@@ -45,6 +48,8 @@ public class CUnitScope internal constructor(
             isHeaderFile = true,
             autoEmitHeaders = true,
             pointerStyle = pointerStyle,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     private val sourceResolver =
         CIncludeResolver(
@@ -52,6 +57,8 @@ public class CUnitScope internal constructor(
             isHeaderFile = false,
             autoEmitHeaders = true,
             pointerStyle = pointerStyle,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
 
     public val headerEmitter: CEmitter = CEmitter(headerResolver, pointerStyle)
@@ -75,9 +82,38 @@ public class CUnitScope internal constructor(
         typedefName: String = name,
         spec: CStructSpec.() -> Unit,
     ) {
-        sourceResolver.registerLocalStruct(CSyntax.escapeIdent(typedefName))
+        sourceResolver.registerLocalComposite(CSyntax.escapeIdent(typedefName))
         headerEmitter.blankLine()
         headerEmitter.struct(name, typedefName, spec)
+    }
+
+    public fun union(
+        name: String,
+        typedefName: String = name,
+        spec: CUnionSpec.() -> Unit,
+    ) {
+        sourceResolver.registerLocalComposite(CSyntax.escapeIdent(typedefName))
+        headerEmitter.blankLine()
+        headerEmitter.union(name, typedefName, spec)
+    }
+
+    public fun staticAssert(
+        conditionTemplate: String,
+        message: String,
+        vararg args: Any,
+        keyword: String = "static_assert",
+    ) {
+        headerEmitter.blankLine()
+        headerEmitter.staticAssert(conditionTemplate, message, *args, keyword = keyword)
+    }
+
+    public fun staticAssert(
+        condition: CodeSnippet,
+        message: String,
+        keyword: String = "static_assert",
+    ) {
+        headerEmitter.blankLine()
+        headerEmitter.staticAssert(condition, message, keyword = keyword)
     }
 
     public fun enum(
@@ -342,6 +378,8 @@ public fun cHeader(
     cppCompat: Boolean = true,
     fileHeader: String? = null,
     pointerStyle: CPointerStyle = CPointerStyle.ATTACH_NAME,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
     body: CEmitter.() -> Unit,
 ): SourceFile {
     val selfInclude = includePath ?: fileName.substringAfterLast('/')
@@ -351,6 +389,8 @@ public fun cHeader(
             isHeaderFile = true,
             autoEmitHeaders = true,
             pointerStyle = pointerStyle,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     val emitter = CEmitter(resolver, pointerStyle)
     emitter.body()
@@ -371,6 +411,8 @@ public fun cUnit(
     guard: CHeaderGuard = CHeaderGuard.PragmaOnce,
     cppCompat: Boolean = true,
     pointerStyle: CPointerStyle = CPointerStyle.ATTACH_NAME,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
     body: CUnitScope.() -> Unit,
 ): CUnitFiles {
     val scope =
@@ -382,6 +424,8 @@ public fun cUnit(
             guard = guard,
             cppCompat = cppCompat,
             pointerStyle = pointerStyle,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     scope.body()
     return scope.buildFiles()

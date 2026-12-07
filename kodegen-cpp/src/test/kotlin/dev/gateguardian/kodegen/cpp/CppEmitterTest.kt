@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.cpp
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.testing.assertSourceFile
 import dev.gateguardian.kodegen.testing.braceEmitterContract
 import io.kotest.assertions.throwables.shouldThrow
@@ -205,6 +206,32 @@ class CppEmitterTest : FunSpec() {
                         /// Out-of-line method.
                         void Box::ping() {
                         }
+                        """,
+                )
+            }
+
+            test("emits static_assert declarations and pre-include defines") {
+                val file =
+                    cppFile("include/checks.hpp", sortLocalHeaders = false) {
+                        requirePreIncludeDefine("ENABLE_CHECKS", "1")
+                        requireLocalHeader("z.hpp")
+                        requireLocalHeader("a.hpp")
+                        staticAssert("sizeof(%T) >= 4", "need 32-bit", CppType.UINT32)
+                        staticAssert(CodeSnippet.of("sizeof(%T) == 1", CppType.UINT8))
+                    }
+
+                assertSourceFile(
+                    file,
+                    "include/checks.hpp",
+                    """
+                        #define ENABLE_CHECKS 1
+
+                        #include <cstdint>
+                        #include "z.hpp"
+                        #include "a.hpp"
+
+                        static_assert(sizeof(std::uint32_t) >= 4, "need 32-bit");
+                        static_assert(sizeof(std::uint8_t) == 1);
                         """,
                 )
             }

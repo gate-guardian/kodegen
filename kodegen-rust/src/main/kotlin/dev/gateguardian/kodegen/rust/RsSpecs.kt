@@ -100,7 +100,9 @@ public sealed class RsDeclSpec {
     public fun attr(attribute: String) {
         attrs += attribute
     }
+}
 
+public sealed class RsTypeDeclSpec : RsDeclSpec() {
     public fun derive(vararg traits: String) {
         if (traits.isNotEmpty()) {
             attrs += "derive(${traits.joinToString(", ")})"
@@ -114,7 +116,7 @@ public sealed class RsDeclSpec {
     }
 }
 
-public class RsStructSpec : RsDeclSpec() {
+public class RsStructSpec : RsTypeDeclSpec() {
     internal val generics: MutableList<RsGenericParam> = mutableListOf()
     internal val wherePredicates: MutableList<String> = mutableListOf()
     internal val fields: MutableList<RsField> = mutableListOf()
@@ -149,6 +151,7 @@ public class RsStructSpec : RsDeclSpec() {
         doc: List<String> = emptyList(),
         attrs: List<String> = emptyList(),
     ) {
+        require(!isTupleStruct) { "Rust struct cannot combine tupleField(...) and field(...)" }
         fields += RsField(name, type, visibility, doc, attrs)
     }
 
@@ -166,6 +169,7 @@ public class RsStructSpec : RsDeclSpec() {
         type: RsType,
         visibility: RsVisibility = RsVisibility.PRIVATE,
     ) {
+        require(fields.isEmpty()) { "Rust struct cannot combine field(...) and tupleField(...)" }
         isTupleStruct = true
         tupleFields += visibility to type
     }
@@ -178,7 +182,7 @@ public class RsStructSpec : RsDeclSpec() {
     }
 }
 
-public class RsEnumSpec : RsDeclSpec() {
+public class RsEnumSpec : RsTypeDeclSpec() {
     internal val generics: MutableList<RsGenericParam> = mutableListOf()
     internal val wherePredicates: MutableList<String> = mutableListOf()
     internal val variants: MutableList<RsEnumVariant> = mutableListOf()

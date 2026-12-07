@@ -1,5 +1,7 @@
 package dev.gateguardian.kodegen.kotlin
 
+import dev.gateguardian.kodegen.core.CodeSnippet
+import dev.gateguardian.kodegen.core.joinToSnippet
 import dev.gateguardian.kodegen.testing.assertCommandSucceeds
 import dev.gateguardian.kodegen.testing.toolchainVerifiedTest
 import dev.gateguardian.kodegen.testing.writeSourceFiles
@@ -38,6 +40,49 @@ class KtCompilerVerificationTest : FunSpec() {
                             stmt("cl?.hashCode()")
                         }.catch<Exception>("in") {
                             stmt("`in`.message")
+                        }
+                    }
+                    classDecl("Holder") {
+                        internal()
+                        body {
+                            varProp("lateLabel") {
+                                lateinit()
+                                type<String>()
+                            }
+                            valProp("items") {
+                                private()
+                                type<List<String>>()
+                                val args =
+                                    listOf(
+                                        CodeSnippet.of("%S", "a"),
+                                        CodeSnippet.of("%S", "b"),
+                                    ).joinToSnippet(", ")
+                                init(CodeSnippet.of("listOf(%C)", args))
+                            }
+                            function("count") {
+                                internal()
+                                returns<Int>()
+                                expr(CodeSnippet.of("items.size"))
+                            }
+                            function("noop") {
+                                emptyBody()
+                            }
+                            function("quietCatch") {
+                                body {
+                                    tryBlock {
+                                        stmt("noop()")
+                                    }.catch<Exception>("ignored")
+                                }
+                            }
+                        }
+                    }
+                    objectDecl("Constants") {
+                        body {
+                            valProp("VERSION") {
+                                const()
+                                type<Int>()
+                                init("%L", 1)
+                            }
                         }
                     }
                 }

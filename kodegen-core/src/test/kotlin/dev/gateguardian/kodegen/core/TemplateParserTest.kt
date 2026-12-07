@@ -69,6 +69,20 @@ class TemplateParserTest : FunSpec() {
                         formatter.format("%X", 1)
                     }
                 unknownEx.message!! shouldContain "Unknown placeholder '%X'"
+
+                val moduloZeroArgs =
+                    shouldThrow<IllegalArgumentException> {
+                        formatter.format("int r = a % b")
+                    }
+                moduloZeroArgs.message!! shouldContain "Unknown placeholder '% '"
+                moduloZeroArgs.message!! shouldContain "%%"
+
+                val moduloDigit =
+                    shouldThrow<IllegalArgumentException> {
+                        formatter.format("a %2 + 1")
+                    }
+                moduloDigit.message!! shouldContain "Unknown placeholder '% '"
+                moduloDigit.message!! shouldContain "%%"
             }
 
             withData(nameFn = { "rejects malformed template: ${it.template}" }, invalidTemplateCases) { case ->

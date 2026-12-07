@@ -2,6 +2,7 @@
 
 package dev.gateguardian.kodegen.kotlin
 
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.core.InternalKodegenApi
 import dev.gateguardian.kodegen.jvm.JvmType
 
@@ -71,8 +72,6 @@ internal data class KtParam(
 
 internal data class KtSuperType(
     val type: JvmType,
-    val constructorArgsTemplate: String? = null,
-    val constructorArgs: List<Any> = emptyList(),
-    val delegateTemplate: String? = null,
-    val delegateArgs: List<Any> = emptyList(),
+    val constructorArgs: CodeSnippet? = null,
+    val delegate: CodeSnippet? = null,
 )

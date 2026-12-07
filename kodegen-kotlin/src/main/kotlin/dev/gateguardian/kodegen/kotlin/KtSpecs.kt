@@ -1,56 +1,8 @@
 package dev.gateguardian.kodegen.kotlin
 
-import dev.gateguardian.kodegen.core.KodegenDsl
-import dev.gateguardian.kodegen.jvm.JvmAnnotation
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.jvm.JvmType
 import kotlin.reflect.KClass
-
-@KodegenDsl
-public sealed class KtDeclSpec {
-    internal val modifiers: MutableList<KtModifier> = mutableListOf()
-    internal val docLines: MutableList<String> = mutableListOf()
-    internal val annotations: MutableList<JvmAnnotation> = mutableListOf()
-
-    public fun modifiers(vararg mods: KtModifier) {
-        modifiers.clear()
-        modifiers.addAll(mods)
-    }
-
-    public fun modifiers(mods: List<KtModifier>) {
-        modifiers.clear()
-        modifiers.addAll(mods)
-    }
-
-    public fun doc(vararg lines: String) {
-        docLines += lines
-    }
-
-    public fun doc(lines: List<String>) {
-        docLines += lines
-    }
-
-    public fun annotation(
-        type: JvmType,
-        vararg args: String,
-    ) {
-        annotations += JvmAnnotation(type, args.toList())
-    }
-
-    public fun annotation(
-        fqcn: String,
-        vararg args: String,
-    ) {
-        annotations += JvmAnnotation(KtTypes.parse(fqcn), args.toList())
-    }
-
-    public fun annotation(ann: JvmAnnotation) {
-        annotations += ann
-    }
-
-    public inline fun <reified A : Annotation> annotate(vararg args: String) {
-        annotation(ktType<A>(), *args)
-    }
-}
 
 public sealed class KtTypeWithSupersSpec : KtDeclSpec() {
     internal val superTypes: MutableList<KtSuperType> = mutableListOf()
@@ -73,7 +25,7 @@ public sealed class KtTypeWithSupersSpec : KtDeclSpec() {
         argsTemplate: String = "",
         vararg args: Any,
     ) {
-        superTypes += KtSuperType(type, constructorArgsTemplate = argsTemplate, constructorArgs = args.toList())
+        superTypes += KtSuperType(type, constructorArgs = CodeSnippet.of(argsTemplate, *args))
     }
 
     public fun superCall(
@@ -82,6 +34,20 @@ public sealed class KtTypeWithSupersSpec : KtDeclSpec() {
         vararg args: Any,
     ) {
         superCall(KtTypes.parse(type), argsTemplate, *args)
+    }
+
+    public fun superCall(
+        type: JvmType,
+        args: CodeSnippet,
+    ) {
+        superTypes += KtSuperType(type, constructorArgs = args)
+    }
+
+    public fun superCall(
+        type: String,
+        args: CodeSnippet,
+    ) {
+        superCall(KtTypes.parse(type), args)
     }
 
     public inline fun <reified T> superCall() {
@@ -93,7 +59,7 @@ public sealed class KtTypeWithSupersSpec : KtDeclSpec() {
         delegateTemplate: String,
         vararg args: Any,
     ) {
-        superTypes += KtSuperType(type, delegateTemplate = delegateTemplate, delegateArgs = args.toList())
+        superTypes += KtSuperType(type, delegate = CodeSnippet.of(delegateTemplate, *args))
     }
 
     public fun superDelegate(
@@ -104,12 +70,26 @@ public sealed class KtTypeWithSupersSpec : KtDeclSpec() {
         superDelegate(KtTypes.parse(type), delegateTemplate, *args)
     }
 
+    public fun superDelegate(
+        type: JvmType,
+        delegate: CodeSnippet,
+    ) {
+        superTypes += KtSuperType(type, delegate = delegate)
+    }
+
+    public fun superDelegate(
+        type: String,
+        delegate: CodeSnippet,
+    ) {
+        superDelegate(KtTypes.parse(type), delegate)
+    }
+
     public fun body(block: KtEmitter.() -> Unit) {
         bodyBlock = block
     }
 }
 
-public class KtClassSpec : KtTypeWithSupersSpec() {
+public sealed class KtPrimaryCtorSpec : KtTypeWithSupersSpec() {
     internal val typeParams: MutableList<KtTypeParam> = mutableListOf()
     internal val primaryParams: MutableList<KtParam> = mutableListOf()
 
@@ -146,35 +126,6 @@ public class KtClassSpec : KtTypeWithSupersSpec() {
         variance: KtVariance = KtVariance.INVARIANT,
     ) {
         typeParams += KtTypeParam(name, listOf(firstBound, *moreBounds).map(KtTypes::of), variance, isReified = false)
-    }
-
-    public fun param(
-        name: String,
-        type: JvmType,
-        defaultValue: String? = null,
-        modifiers: List<KtModifier> = emptyList(),
-        isVararg: Boolean = false,
-    ) {
-        primaryParams += KtParam(name, type, propKind = null, defaultValue, modifiers, isVararg)
-    }
-
-    public fun param(
-        name: String,
-        type: String,
-        defaultValue: String? = null,
-        modifiers: List<KtModifier> = emptyList(),
-        isVararg: Boolean = false,
-    ) {
-        param(name, KtTypes.parse(type), defaultValue, modifiers, isVararg)
-    }
-
-    public inline fun <reified T> param(
-        name: String,
-        defaultValue: String? = null,
-        modifiers: List<KtModifier> = emptyList(),
-        isVararg: Boolean = false,
-    ) {
-        param(name, ktType<T>(), defaultValue, modifiers, isVararg)
     }
 
     public fun valParam(
@@ -230,10 +181,79 @@ public class KtClassSpec : KtTypeWithSupersSpec() {
     }
 }
 
+public class KtDataClassSpec : KtPrimaryCtorSpec()
+
+public class KtClassSpec : KtPrimaryCtorSpec() {
+    public fun open() {
+        addNonVisibilityModifier(KtModifier.OPEN)
+    }
+
+    public fun abstract() {
+        addNonVisibilityModifier(KtModifier.ABSTRACT)
+    }
+
+    public fun final() {
+        addNonVisibilityModifier(KtModifier.FINAL)
+    }
+
+    public fun sealed() {
+        addNonVisibilityModifier(KtModifier.SEALED)
+    }
+
+    public fun value() {
+        addNonVisibilityModifier(KtModifier.VALUE)
+    }
+
+    public fun inner() {
+        addNonVisibilityModifier(KtModifier.INNER)
+    }
+
+    public fun enum() {
+        addNonVisibilityModifier(KtModifier.ENUM)
+    }
+
+    public fun annotation() {
+        addNonVisibilityModifier(KtModifier.ANNOTATION)
+    }
+
+    public fun param(
+        name: String,
+        type: JvmType,
+        defaultValue: String? = null,
+        modifiers: List<KtModifier> = emptyList(),
+        isVararg: Boolean = false,
+    ) {
+        primaryParams += KtParam(name, type, propKind = null, defaultValue, modifiers, isVararg)
+    }
+
+    public fun param(
+        name: String,
+        type: String,
+        defaultValue: String? = null,
+        modifiers: List<KtModifier> = emptyList(),
+        isVararg: Boolean = false,
+    ) {
+        param(name, KtTypes.parse(type), defaultValue, modifiers, isVararg)
+    }
+
+    public inline fun <reified T> param(
+        name: String,
+        defaultValue: String? = null,
+        modifiers: List<KtModifier> = emptyList(),
+        isVararg: Boolean = false,
+    ) {
+        param(name, ktType<T>(), defaultValue, modifiers, isVararg)
+    }
+}
+
 public class KtInterfaceSpec : KtDeclSpec() {
     internal val typeParams: MutableList<KtTypeParam> = mutableListOf()
     internal val superInterfaces: MutableList<JvmType> = mutableListOf()
     internal var bodyBlock: (KtEmitter.() -> Unit)? = null
+
+    public fun sealed() {
+        addNonVisibilityModifier(KtModifier.SEALED)
+    }
 
     public fun typeParam(
         name: String,
@@ -287,15 +307,59 @@ public class KtInterfaceSpec : KtDeclSpec() {
     }
 }
 
-public class KtObjectSpec : KtTypeWithSupersSpec()
+public class KtObjectSpec : KtTypeWithSupersSpec() {
+    public fun data() {
+        addNonVisibilityModifier(KtModifier.DATA)
+    }
+}
 
 public class KtFunSpec : KtDeclSpec() {
     internal var returnType: JvmType? = null
     internal val typeParams: MutableList<KtTypeParam> = mutableListOf()
     internal val params: MutableList<KtParam> = mutableListOf()
     internal var bodyBlock: (KtEmitter.() -> Unit)? = null
-    internal var exprTemplate: String? = null
-    internal var exprArgs: Array<out Any> = emptyArray()
+    internal var hasEmptyBody: Boolean = false
+    internal var exprSnippet: CodeSnippet? = null
+
+    public fun open() {
+        addNonVisibilityModifier(KtModifier.OPEN)
+    }
+
+    public fun abstract() {
+        addNonVisibilityModifier(KtModifier.ABSTRACT)
+    }
+
+    public fun final() {
+        addNonVisibilityModifier(KtModifier.FINAL)
+    }
+
+    public fun override() {
+        addNonVisibilityModifier(KtModifier.OVERRIDE)
+    }
+
+    public fun inline() {
+        addNonVisibilityModifier(KtModifier.INLINE)
+    }
+
+    public fun suspend() {
+        addNonVisibilityModifier(KtModifier.SUSPEND)
+    }
+
+    public fun operator() {
+        addNonVisibilityModifier(KtModifier.OPERATOR)
+    }
+
+    public fun infix() {
+        addNonVisibilityModifier(KtModifier.INFIX)
+    }
+
+    public fun external() {
+        addNonVisibilityModifier(KtModifier.EXTERNAL)
+    }
+
+    public fun tailrec() {
+        addNonVisibilityModifier(KtModifier.TAILREC)
+    }
 
     public fun returns(type: JvmType) {
         returnType = type
@@ -422,8 +486,17 @@ public class KtFunSpec : KtDeclSpec() {
         varargParam(name, ktType<T>())
     }
 
+    public fun emptyBody() {
+        require(bodyBlock == null && exprSnippet == null) {
+            "Function cannot combine emptyBody() with body {} or expr(...)"
+        }
+        hasEmptyBody = true
+    }
+
     public fun body(block: KtEmitter.() -> Unit) {
-        require(exprTemplate == null) { "Function cannot specify both expr(...) and body {}" }
+        require(!hasEmptyBody && exprSnippet == null) {
+            "Function cannot combine body {} with emptyBody() or expr(...)"
+        }
         bodyBlock = block
     }
 
@@ -431,16 +504,40 @@ public class KtFunSpec : KtDeclSpec() {
         template: String,
         vararg args: Any,
     ) {
-        require(bodyBlock == null) { "Function cannot specify both body {} and expr(...)" }
-        exprTemplate = template
-        exprArgs = args
+        expr(CodeSnippet.of(template, *args))
+    }
+
+    public fun expr(snippet: CodeSnippet) {
+        require(bodyBlock == null && !hasEmptyBody) {
+            "Function cannot combine expr(...) with body {} or emptyBody()"
+        }
+        exprSnippet = snippet
     }
 }
 
-public class KtPropSpec : KtDeclSpec() {
+public sealed class KtPropSpec : KtDeclSpec() {
     internal var propType: JvmType? = null
-    internal var initTemplate: String? = null
-    internal var initArgs: Array<out Any> = emptyArray()
+    internal var initSnippet: CodeSnippet? = null
+
+    public fun open() {
+        addNonVisibilityModifier(KtModifier.OPEN)
+    }
+
+    public fun abstract() {
+        addNonVisibilityModifier(KtModifier.ABSTRACT)
+    }
+
+    public fun final() {
+        addNonVisibilityModifier(KtModifier.FINAL)
+    }
+
+    public fun override() {
+        addNonVisibilityModifier(KtModifier.OVERRIDE)
+    }
+
+    public fun external() {
+        addNonVisibilityModifier(KtModifier.EXTERNAL)
+    }
 
     public fun type(type: JvmType) {
         propType = type
@@ -458,7 +555,22 @@ public class KtPropSpec : KtDeclSpec() {
         template: String,
         vararg args: Any,
     ) {
-        initTemplate = template
-        initArgs = args
+        initSnippet = CodeSnippet.of(template, *args)
+    }
+
+    public fun init(snippet: CodeSnippet) {
+        initSnippet = snippet
+    }
+}
+
+public class KtValPropSpec : KtPropSpec() {
+    public fun const() {
+        addNonVisibilityModifier(KtModifier.CONST)
+    }
+}
+
+public class KtVarPropSpec : KtPropSpec() {
+    public fun lateinit() {
+        addNonVisibilityModifier(KtModifier.LATEINIT)
     }
 }

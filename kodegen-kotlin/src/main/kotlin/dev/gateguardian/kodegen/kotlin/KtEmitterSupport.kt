@@ -87,15 +87,15 @@ internal fun KtEmitter.emitSuperTypes(superTypes: List<KtSuperType>) {
     superTypes.forEachIndexed { idx, entry ->
         if (idx > 0) emitRaw(", ")
         emitSymbol(entry.type)
-        if (entry.constructorArgsTemplate != null) {
+        if (entry.constructorArgs != null) {
             emitRaw("(")
-            if (entry.constructorArgsTemplate.isNotEmpty() || entry.constructorArgs.isNotEmpty()) {
-                emit(entry.constructorArgsTemplate, *entry.constructorArgs.toTypedArray())
+            if (entry.constructorArgs.isNotEmpty()) {
+                emit(entry.constructorArgs)
             }
             emitRaw(")")
-        } else if (entry.delegateTemplate != null) {
+        } else if (entry.delegate != null) {
             emitRaw(" by ")
-            emit(entry.delegateTemplate, *entry.delegateArgs.toTypedArray())
+            emit(entry.delegate)
         }
     }
 }
@@ -135,19 +135,25 @@ internal fun KtEmitter.emitParam(p: KtParam) {
 public fun BraceEmitter<KtEmitter>.BlockChain.catch(
     exceptionType: JvmType,
     varName: String = "e",
-    body: KtEmitter.() -> Unit,
-): BraceEmitter<KtEmitter>.BlockChain =
-    chain("catch (%L: %T)", KtSyntax.escapeIdent(varName), exceptionType, body = body)
+    body: (KtEmitter.() -> Unit)? = null,
+): BraceEmitter<KtEmitter>.BlockChain {
+    val safeVar = KtSyntax.escapeIdent(varName)
+    return if (body == null) {
+        chainEmpty("catch (%L: %T)", safeVar, exceptionType)
+    } else {
+        chain("catch (%L: %T)", safeVar, exceptionType, body = body)
+    }
+}
 
 public fun BraceEmitter<KtEmitter>.BlockChain.catch(
     exceptionType: String,
     varName: String = "e",
-    body: KtEmitter.() -> Unit,
+    body: (KtEmitter.() -> Unit)? = null,
 ): BraceEmitter<KtEmitter>.BlockChain = catch(KtTypes.parse(exceptionType), varName, body)
 
 public inline fun <reified E : Throwable> BraceEmitter<KtEmitter>.BlockChain.catch(
     varName: String = "e",
-    noinline body: KtEmitter.() -> Unit,
+    noinline body: (KtEmitter.() -> Unit)? = null,
 ): BraceEmitter<KtEmitter>.BlockChain = catch(ktType<E>(), varName, body)
 
 public fun BraceEmitter<KtEmitter>.BlockChain.finallyBlock(

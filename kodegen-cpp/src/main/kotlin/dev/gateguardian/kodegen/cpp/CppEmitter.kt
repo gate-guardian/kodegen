@@ -3,6 +3,7 @@
 package dev.gateguardian.kodegen.cpp
 
 import dev.gateguardian.kodegen.core.BraceEmitter
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.core.InternalKodegenApi
 import dev.gateguardian.kodegen.core.KodegenInternal
 import dev.gateguardian.kodegen.core.SymbolRef
@@ -59,6 +60,15 @@ public class CppEmitter(
 
     public fun requireLocalHeader(header: String): CppEmitter {
         resolver.addLocalHeader(header)
+        return self()
+    }
+
+    /** Registers a `#define` emitted before auto-resolved `#include` directives. */
+    public fun requirePreIncludeDefine(
+        name: String,
+        value: String? = null,
+    ): CppEmitter {
+        resolver.addPreIncludeDefine(name, value)
         return self()
     }
 
@@ -295,6 +305,34 @@ public class CppEmitter(
     }
 
     public fun tryBlock(body: CppEmitter.() -> Unit): BlockChain = block("try", body = body)
+
+    /** Emits a C++ `static_assert` declaration with an optional diagnostic message. */
+    public fun staticAssert(
+        conditionTemplate: String,
+        message: String? = null,
+        vararg args: Any,
+    ): CppEmitter {
+        emitRaw("static_assert(")
+        emit(conditionTemplate, *args)
+        return if (message == null) {
+            rawLine(");")
+        } else {
+            rawLine(", ${CppSyntax.quoteString(message)});")
+        }
+    }
+
+    public fun staticAssert(
+        condition: CodeSnippet,
+        message: String? = null,
+    ): CppEmitter {
+        emitRaw("static_assert(")
+        emit(condition)
+        return if (message == null) {
+            rawLine(");")
+        } else {
+            rawLine(", ${CppSyntax.quoteString(message)});")
+        }
+    }
 
     internal fun emitBodyBlock(body: CppEmitter.() -> Unit): CppEmitter = bodyBlock(body)
 

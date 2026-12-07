@@ -1,12 +1,46 @@
 package dev.gateguardian.kodegen.c
 
-internal fun CEmitter.emitStructFields(fields: List<CParam>) {
+internal fun CEmitter.emitCompositeFields(fields: List<CField>) {
     indented {
         for (field in fields) {
+            field.specifierPrefix?.let { emitRaw("$it ") }
+            field.align?.let { emitRaw("_Alignas($it) ") }
             emitDeclarator(field.type, CSyntax.escapeIdent(field.name))
             rawLine(";")
         }
     }
+}
+
+internal fun CEmitter.emitCompositeDecl(
+    kind: CCompositeKind,
+    name: String,
+    typedefName: String,
+    spec: CCompositeSpec,
+): CEmitter {
+    val safeName = CSyntax.escapeIdent(name)
+    val safeTypedef = CSyntax.escapeIdent(typedefName)
+    resolver.registerLocalComposite(safeTypedef)
+    val attrPart = if (spec.attributes.isEmpty()) "" else " ${spec.attributes.joinToString(" ")}"
+    val selfReferential =
+        spec.fields.any {
+            containsStructRef(it.type, safeTypedef) ||
+                (typedefName != safeTypedef && containsStructRef(it.type, typedefName))
+        }
+    if (selfReferential) {
+        rawLine("typedef ${kind.keyword} $safeName $safeTypedef;")
+        spec.packAlignment?.let { unindentedRawLine("#pragma pack(push, $it)") }
+        rawLine("${kind.keyword}$attrPart $safeName {")
+        emitCompositeFields(spec.fields)
+        rawLine("};")
+        spec.packAlignment?.let { unindentedRawLine("#pragma pack(pop)") }
+        return this
+    }
+    spec.packAlignment?.let { unindentedRawLine("#pragma pack(push, $it)") }
+    rawLine("typedef ${kind.keyword}$attrPart $safeName {")
+    emitCompositeFields(spec.fields)
+    rawLine("} $safeTypedef;")
+    spec.packAlignment?.let { unindentedRawLine("#pragma pack(pop)") }
+    return this
 }
 
 internal fun CEmitter.emitSignature(

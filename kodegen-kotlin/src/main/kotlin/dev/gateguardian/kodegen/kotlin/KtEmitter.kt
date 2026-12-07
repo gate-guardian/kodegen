@@ -65,7 +65,7 @@ public class KtEmitter(
 
     public fun dataClass(
         name: String,
-        spec: KtClassSpec.() -> Unit,
+        spec: KtDataClassSpec.() -> Unit,
     ): KtEmitter = emitDataClass(name, spec)
 
     public fun classDecl(
@@ -73,10 +73,12 @@ public class KtEmitter(
         spec: KtClassSpec.() -> Unit = {},
     ): KtEmitter {
         val built = KtClassSpec().apply(spec)
+        val mods = built.resolveModifiers()
+        validateClassModifiers(name, mods, built.primaryParams)
         emitSpecPreamble(built)
         return emitClassDecl(
             name = name,
-            modifiers = built.modifiers,
+            modifiers = mods,
             primaryParams = built.primaryParams,
             superTypes = built.superTypes,
             typeParams = built.typeParams,
@@ -92,7 +94,7 @@ public class KtEmitter(
         emitSpecPreamble(built)
         return emitInterfaceDecl(
             name = name,
-            modifiers = built.modifiers,
+            modifiers = built.resolveModifiers(),
             typeParams = built.typeParams,
             superTypes = built.superInterfaces,
             body = built.bodyBlock,
@@ -107,7 +109,7 @@ public class KtEmitter(
         emitSpecPreamble(built)
         return emitObjectDecl(
             name = name,
-            modifiers = built.modifiers,
+            modifiers = built.resolveModifiers(),
             superTypes = built.superTypes,
             body = built.bodyBlock,
         )
@@ -127,7 +129,7 @@ public class KtEmitter(
 
     /**
      * Emits a `val` property. [init] is appended as raw expression text without `%` template parsing;
-     * use the [KtPropSpec] overload with `init(template, vararg args)` for template formatting.
+     * use the [KtValPropSpec] overload with `init(template, vararg args)` for template formatting.
      */
     public fun valProp(
         name: String,
@@ -145,12 +147,12 @@ public class KtEmitter(
 
     public fun valProp(
         name: String,
-        spec: KtPropSpec.() -> Unit,
-    ): KtEmitter = propertySpec(KtPropKind.VAL, name, spec)
+        spec: KtValPropSpec.() -> Unit,
+    ): KtEmitter = propertySpec(KtPropKind.VAL, name, KtValPropSpec().apply(spec))
 
     /**
      * Emits a `var` property. [init] is appended as raw expression text without `%` template parsing;
-     * use the [KtPropSpec] overload with `init(template, vararg args)` for template formatting.
+     * use the [KtVarPropSpec] overload with `init(template, vararg args)` for template formatting.
      */
     public fun varProp(
         name: String,
@@ -168,8 +170,8 @@ public class KtEmitter(
 
     public fun varProp(
         name: String,
-        spec: KtPropSpec.() -> Unit,
-    ): KtEmitter = propertySpec(KtPropKind.VAR, name, spec)
+        spec: KtVarPropSpec.() -> Unit,
+    ): KtEmitter = propertySpec(KtPropKind.VAR, name, KtVarPropSpec().apply(spec))
 
     public fun function(
         name: String,
@@ -195,19 +197,24 @@ public class KtEmitter(
     ): KtEmitter {
         val built = KtFunSpec().apply(spec)
         emitSpecPreamble(built)
-        emitFunSignature(name, built.params, built.returnType, built.modifiers, built.typeParams)
-        val exprTmpl = built.exprTemplate
+        emitFunSignature(name, built.params, built.returnType, built.resolveModifiers(), built.typeParams)
+        val exprSnippet = built.exprSnippet
         val funBody = built.bodyBlock
         return when {
-            exprTmpl != null -> {
+            exprSnippet != null -> {
                 emitRaw(" = ")
-                emit(exprTmpl, *built.exprArgs)
+                emit(exprSnippet)
                 line()
             }
 
             funBody != null -> {
                 emitRaw(" ")
                 bodyBlock(funBody)
+            }
+
+            built.hasEmptyBody -> {
+                emitRaw(" ")
+                emptyBodyBlock()
             }
 
             else -> {

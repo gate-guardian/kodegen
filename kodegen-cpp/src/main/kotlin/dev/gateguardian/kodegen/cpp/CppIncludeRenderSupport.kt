@@ -1,5 +1,20 @@
 package dev.gateguardian.kodegen.cpp
 
+internal fun emitCppPreIncludeDefines(
+    out: StringBuilder,
+    preIncludeDefines: Map<String, String?>,
+) {
+    if (preIncludeDefines.isEmpty()) return
+    for ((name, value) in preIncludeDefines) {
+        out.append("#define ").append(name)
+        if (value != null) {
+            out.append(' ').append(value)
+        }
+        out.append('\n')
+    }
+    out.append('\n')
+}
+
 internal fun emitCppIncludeLines(
     out: StringBuilder,
     isHeaderFile: Boolean,

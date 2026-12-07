@@ -1,58 +1,9 @@
 package dev.gateguardian.kodegen.java
 
-import dev.gateguardian.kodegen.core.KodegenDsl
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.jvm.JvmAnnotation
 import dev.gateguardian.kodegen.jvm.JvmType
 import kotlin.reflect.KClass
-
-@KodegenDsl
-public sealed class JavaDeclSpec {
-    internal var explicitModifiers: List<JavaModifier>? = null
-    internal val docLines: MutableList<String> = mutableListOf()
-    internal val annotations: MutableList<JvmAnnotation> = mutableListOf()
-
-    public fun modifiers(vararg mods: JavaModifier) {
-        explicitModifiers = mods.toList()
-    }
-
-    public fun modifiers(mods: List<JavaModifier>) {
-        explicitModifiers = mods.toList()
-    }
-
-    public fun packagePrivate() {
-        explicitModifiers = emptyList()
-    }
-
-    public fun doc(vararg lines: String) {
-        docLines += lines
-    }
-
-    public fun doc(lines: List<String>) {
-        docLines += lines
-    }
-
-    public fun annotation(
-        type: JvmType,
-        vararg args: String,
-    ) {
-        annotations += JvmAnnotation(type, args.toList())
-    }
-
-    public fun annotation(
-        fqcn: String,
-        vararg args: String,
-    ) {
-        annotations += JvmAnnotation(JavaTypes.parse(fqcn), args.toList())
-    }
-
-    public fun annotation(ann: JvmAnnotation) {
-        annotations += ann
-    }
-
-    public inline fun <reified A : Annotation> annotate(vararg args: String) {
-        annotation(javaType<A>(), *args)
-    }
-}
 
 public class JavaClassSpec : JavaDeclSpec() {
     internal val typeParams: MutableList<JavaTypeParam> = mutableListOf()
@@ -128,6 +79,30 @@ public class JavaClassSpec : JavaDeclSpec() {
         implements(javaType<T>())
     }
 
+    public fun static() {
+        addNonVisibilityModifier(JavaModifier.STATIC)
+    }
+
+    public fun final() {
+        addNonVisibilityModifier(JavaModifier.FINAL)
+    }
+
+    public fun abstract() {
+        addNonVisibilityModifier(JavaModifier.ABSTRACT)
+    }
+
+    public fun sealed() {
+        addNonVisibilityModifier(JavaModifier.SEALED)
+    }
+
+    public fun nonSealed() {
+        addNonVisibilityModifier(JavaModifier.NON_SEALED)
+    }
+
+    public fun strictfp() {
+        addNonVisibilityModifier(JavaModifier.STRICTFP)
+    }
+
     public fun body(block: JavaEmitter.() -> Unit) {
         bodyBlock = block
     }
@@ -194,6 +169,22 @@ public class JavaInterfaceSpec : JavaDeclSpec() {
         extends(javaType<T>())
     }
 
+    public fun static() {
+        addNonVisibilityModifier(JavaModifier.STATIC)
+    }
+
+    public fun sealed() {
+        addNonVisibilityModifier(JavaModifier.SEALED)
+    }
+
+    public fun nonSealed() {
+        addNonVisibilityModifier(JavaModifier.NON_SEALED)
+    }
+
+    public fun strictfp() {
+        addNonVisibilityModifier(JavaModifier.STRICTFP)
+    }
+
     public fun body(block: JavaEmitter.() -> Unit) {
         bodyBlock = block
     }
@@ -231,6 +222,10 @@ public class JavaEnumSpec : JavaDeclSpec() {
         implements(javaType<T>())
     }
 
+    public fun static() {
+        addNonVisibilityModifier(JavaModifier.STATIC)
+    }
+
     public fun body(block: JavaEmitter.() -> Unit) {
         bodyBlock = block
     }
@@ -241,6 +236,10 @@ public class JavaRecordSpec : JavaDeclSpec() {
     internal val interfaces: MutableList<JvmType> = mutableListOf()
     internal val components: MutableList<JavaParam> = mutableListOf()
     internal var bodyBlock: (JavaEmitter.() -> Unit)? = null
+
+    public fun static() {
+        addNonVisibilityModifier(JavaModifier.STATIC)
+    }
 
     public fun typeParam(name: String) {
         typeParams += JavaTypeParam(name, emptyList())
@@ -437,7 +436,7 @@ public sealed class JavaCallableSpec : JavaDeclSpec() {
         throws(javaType<T>())
     }
 
-    public fun body(block: JavaEmitter.() -> Unit) {
+    public open fun body(block: JavaEmitter.() -> Unit) {
         bodyBlock = block
     }
 }
@@ -446,6 +445,45 @@ public class JavaConstructorSpec : JavaCallableSpec()
 
 public class JavaMethodSpec : JavaCallableSpec() {
     internal var returnType: JvmType = JavaTypes.VOID
+    internal var hasEmptyBody: Boolean = false
+
+    public fun static() {
+        addNonVisibilityModifier(JavaModifier.STATIC)
+    }
+
+    public fun final() {
+        addNonVisibilityModifier(JavaModifier.FINAL)
+    }
+
+    public fun abstract() {
+        addNonVisibilityModifier(JavaModifier.ABSTRACT)
+    }
+
+    public fun native() {
+        addNonVisibilityModifier(JavaModifier.NATIVE)
+    }
+
+    public fun synchronized() {
+        addNonVisibilityModifier(JavaModifier.SYNCHRONIZED)
+    }
+
+    public fun default() {
+        addNonVisibilityModifier(JavaModifier.DEFAULT)
+    }
+
+    public fun strictfp() {
+        addNonVisibilityModifier(JavaModifier.STRICTFP)
+    }
+
+    public fun emptyBody() {
+        require(bodyBlock == null) { "Method cannot specify both body {} and emptyBody()" }
+        hasEmptyBody = true
+    }
+
+    public override fun body(block: JavaEmitter.() -> Unit) {
+        require(!hasEmptyBody) { "Method cannot specify both emptyBody() and body {}" }
+        super.body(block)
+    }
 
     public fun returns(type: JvmType) {
         returnType = type
@@ -462,8 +500,23 @@ public class JavaMethodSpec : JavaCallableSpec() {
 
 public class JavaFieldSpec : JavaDeclSpec() {
     internal var fieldType: JvmType? = null
-    internal var initTemplate: String? = null
-    internal var initArgs: Array<out Any> = emptyArray()
+    internal var initSnippet: CodeSnippet? = null
+
+    public fun static() {
+        addNonVisibilityModifier(JavaModifier.STATIC)
+    }
+
+    public fun final() {
+        addNonVisibilityModifier(JavaModifier.FINAL)
+    }
+
+    public fun volatile() {
+        addNonVisibilityModifier(JavaModifier.VOLATILE)
+    }
+
+    public fun transient() {
+        addNonVisibilityModifier(JavaModifier.TRANSIENT)
+    }
 
     public fun type(type: JvmType) {
         fieldType = type
@@ -481,7 +534,10 @@ public class JavaFieldSpec : JavaDeclSpec() {
         template: String,
         vararg args: Any,
     ) {
-        initTemplate = template
-        initArgs = args
+        initSnippet = CodeSnippet.of(template, *args)
+    }
+
+    public fun init(snippet: CodeSnippet) {
+        initSnippet = snippet
     }
 }

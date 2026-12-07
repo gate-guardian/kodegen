@@ -38,28 +38,59 @@ internal fun formatTemplateString(
     quoteStringLiteral: (String) -> String,
 ): String {
     val sb = StringBuilder(template.length + FORMAT_EXTRA_CAPACITY)
+    formatTemplateInto(sb, template, args, quoteStringLiteral)
+    return sb.toString()
+}
+
+private fun formatTemplateInto(
+    sb: StringBuilder,
+    template: String,
+    args: Array<out Any>,
+    quoteStringLiteral: (String) -> String,
+) {
     parseTemplate(
         template = template,
         args = args,
         onChar = { sb.append(it) },
-        onPlaceholder = { code, arg ->
-            when (code) {
-                'L' -> sb.append(arg.toString())
+        onPlaceholder = { kind, arg ->
+            when (kind) {
+                PlaceholderKind.LITERAL -> {
+                    sb.append(arg.toString())
+                }
 
-                'S' -> sb.append(quoteStringLiteral(arg.toString()))
+                PlaceholderKind.STRING -> {
+                    sb.append(quoteStringLiteral(arg.toString()))
+                }
 
-                'T' -> throw IllegalArgumentException(
-                    "Placeholder '%T' is not supported in format(); " +
-                        "use emit/line/stmt/code for symbol resolution in: $template",
-                )
+                PlaceholderKind.SNIPPET -> {
+                    val snippet = requireCodeSnippet(arg, template)
+                    for (seg in snippet.segments) {
+                        when (seg) {
+                            is SnippetSegment.Raw -> {
+                                sb.append(seg.text)
+                            }
 
-                else -> throw IllegalArgumentException(
-                    "Unknown placeholder '%$code' in format() (supported: %L, %S, %%): $template",
-                )
+                            is SnippetSegment.Template -> {
+                                formatTemplateInto(
+                                    sb,
+                                    seg.template,
+                                    seg.args.toTypedArray(),
+                                    quoteStringLiteral,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                PlaceholderKind.TYPE -> {
+                    throw IllegalArgumentException(
+                        "Placeholder '%T' is not supported in format(); " +
+                            "use emit/line/stmt/code for symbol resolution in: $template",
+                    )
+                }
             }
         },
     )
-    return sb.toString()
 }
 
 internal fun renderEmitterOps(
@@ -202,30 +233,57 @@ internal fun emitTemplateOps(
         template = KodegenInternal.normalizeLineEndings(template),
         args = args,
         onChar = { ch -> appendNormalizedChar(ops, textBuf, ch, ::flushText) },
-        onPlaceholder = { code, arg ->
-            when (code) {
-                'L' -> {
+        onPlaceholder = { kind, arg ->
+            when (kind) {
+                PlaceholderKind.LITERAL -> {
                     for (c in KodegenInternal.normalizeLineEndings(arg.toString())) {
                         appendNormalizedChar(ops, textBuf, c, ::flushText)
                     }
                 }
 
-                'S' -> {
+                PlaceholderKind.STRING -> {
                     textBuf.append(quoteStringLiteral(arg.toString()))
                 }
 
-                'T' -> {
+                PlaceholderKind.TYPE -> {
                     flushText()
                     ops += EmitterOp.Symbol(coerceSymbol(arg))
                 }
 
-                else -> {
-                    throw IllegalArgumentException("Unknown placeholder '%$code' in: $template")
+                PlaceholderKind.SNIPPET -> {
+                    val snippet = requireCodeSnippet(arg, template)
+                    flushText()
+                    emitSnippetOps(ops, snippet, coerceSymbol, quoteStringLiteral)
                 }
             }
         },
     )
     flushText()
+}
+
+internal fun emitSnippetOps(
+    ops: MutableList<EmitterOp>,
+    snippet: CodeSnippet,
+    coerceSymbol: (Any) -> SymbolRef,
+    quoteStringLiteral: (String) -> String,
+) {
+    for (seg in snippet.segments) {
+        when (seg) {
+            is SnippetSegment.Raw -> {
+                appendRawOps(ops, seg.text)
+            }
+
+            is SnippetSegment.Template -> {
+                emitTemplateOps(
+                    ops = ops,
+                    template = seg.template,
+                    args = seg.args.toTypedArray(),
+                    coerceSymbol = coerceSymbol,
+                    quoteStringLiteral = quoteStringLiteral,
+                )
+            }
+        }
+    }
 }
 
 private fun appendNormalizedChar(

@@ -2,6 +2,38 @@ package dev.gateguardian.kodegen.java
 
 import dev.gateguardian.kodegen.jvm.JvmType
 
+internal fun validateInterfaceModifiers(
+    name: String,
+    modifiers: List<JavaModifier>,
+) {
+    require(JavaModifier.FINAL !in modifiers) {
+        "Java interface '$name' cannot have modifier 'final'"
+    }
+}
+
+internal fun validateEnumModifiers(
+    name: String,
+    modifiers: List<JavaModifier>,
+) {
+    val forbidden = modifiers.filter { it == JavaModifier.FINAL || it == JavaModifier.ABSTRACT }
+    require(forbidden.isEmpty()) {
+        "Java enum '$name' cannot have modifiers: ${forbidden.joinToString { it.keyword }}"
+    }
+}
+
+internal fun validateConstructorModifiers(
+    name: String,
+    modifiers: List<JavaModifier>,
+) {
+    val forbidden =
+        modifiers.filter {
+            it == JavaModifier.STATIC || it == JavaModifier.FINAL || it == JavaModifier.ABSTRACT
+        }
+    require(forbidden.isEmpty()) {
+        "Java constructor '$name' cannot have modifiers: ${forbidden.joinToString { it.keyword }}"
+    }
+}
+
 internal fun JavaEmitter.emitSpecPreamble(spec: JavaDeclSpec) {
     if (spec.docLines.isNotEmpty()) {
         doc(spec.docLines)
@@ -17,7 +49,7 @@ internal fun JavaEmitter.emitClassDecl(
     typeParams: List<JavaTypeParam>,
     extends: JvmType?,
     implements: List<JvmType>,
-    body: JavaEmitter.() -> Unit,
+    body: (JavaEmitter.() -> Unit)?,
 ): JavaEmitter {
     val safeName = JavaSyntax.escapeTypeIdent(name)
     registerDeclaredType(safeName, modifiers)
@@ -30,7 +62,7 @@ internal fun JavaEmitter.emitInterfaceDecl(
     modifiers: List<JavaModifier>,
     typeParams: List<JavaTypeParam>,
     extends: List<JvmType>,
-    body: JavaEmitter.() -> Unit,
+    body: (JavaEmitter.() -> Unit)?,
 ): JavaEmitter {
     val safeName = JavaSyntax.escapeTypeIdent(name)
     registerDeclaredType(safeName, modifiers)
@@ -52,7 +84,7 @@ internal fun JavaEmitter.emitRecordDecl(
     val built = JavaRecordSpec().apply(spec)
     emitSpecPreamble(built)
     val safeName = JavaSyntax.escapeTypeIdent(name)
-    val mods = built.explicitModifiers ?: listOf(JavaModifier.PUBLIC)
+    val mods = built.resolveModifiers(JavaVisibility.PUBLIC)
     registerDeclaredType(safeName, mods)
     emitModifiers(mods)
     emitRaw("record $safeName")
@@ -64,14 +96,8 @@ internal fun JavaEmitter.emitRecordDecl(
         emitRaw(" implements ")
         emitTypeList(built.interfaces)
     }
-    val recordBody = built.bodyBlock
-    if (recordBody == null) {
-        rawLine(" {}")
-    } else {
-        emitRaw(" ")
-        enterTypeBody(recordBody)
-    }
-    return this
+    emitRaw(" ")
+    return enterTypeBody(built.bodyBlock)
 }
 
 internal fun JavaEmitter.emitConstructor(
@@ -80,7 +106,7 @@ internal fun JavaEmitter.emitConstructor(
     typeParams: List<JavaTypeParam>,
     params: List<JavaParam>,
     throws: List<JvmType>,
-    body: JavaEmitter.() -> Unit,
+    body: (JavaEmitter.() -> Unit)?,
 ): JavaEmitter {
     emitModifiers(modifiers)
     if (typeParams.isNotEmpty()) {
@@ -92,7 +118,7 @@ internal fun JavaEmitter.emitConstructor(
     emitRaw(")")
     emitThrowsClause(throws)
     emitRaw(" ")
-    return emitBlockBody(body)
+    return if (body == null) emitEmptyBody() else emitBlockBody(body)
 }
 
 internal fun JavaEmitter.emitMethodSignature(
@@ -155,7 +181,8 @@ internal fun JavaEmitter.registerDeclaredType(
     }
 }
 
-internal fun JavaEmitter.enterTypeBody(body: JavaEmitter.() -> Unit): JavaEmitter {
+internal fun JavaEmitter.enterTypeBody(body: (JavaEmitter.() -> Unit)?): JavaEmitter {
+    if (body == null) return emitEmptyBody()
     typeDepth++
     return try {
         emitBlockBody(body)

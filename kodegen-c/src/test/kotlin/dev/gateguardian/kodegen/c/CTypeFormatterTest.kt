@@ -127,6 +127,29 @@ class CTypeFormatterTest : FunSpec() {
                     CType.fnPtr(CType.VOID, listOf(CParam(CType.UINT8)), constPtr = true),
                 ) shouldBe "void (*const)(uint8_t)"
             }
+
+            test("formats public function declarators with calling convention and multiline params") {
+                val params = listOf(CParam(CType.VOID_PTR, "ctx"), CParam(CType.SIZE_T, "inline"))
+                CType.formatFunctionDeclarator(
+                    returnType = CType.INT32,
+                    name = "api_open",
+                    params = params,
+                    callingConvention = "API_CALL",
+                ) shouldBe "int32_t API_CALL api_open(void *ctx, size_t inline_)"
+
+                CType.formatFunctionDeclarator(
+                    returnType = CType.CONST_CHAR_PTR,
+                    name = "api_name",
+                    style = CPointerStyle.ATTACH_TYPE,
+                ) shouldBe "const char* api_name(void)"
+
+                CType.formatFunctionDeclarator(
+                    returnType = CType.VOID,
+                    name = "api_entry",
+                    params = listOf(CParam(CType.INT32, "a")),
+                    multilineParams = true,
+                ) shouldBe "void api_entry\n    (int32_t a)"
+            }
         }
 
         context("syntax escaping") {

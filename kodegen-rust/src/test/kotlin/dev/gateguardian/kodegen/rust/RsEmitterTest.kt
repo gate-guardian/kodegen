@@ -2,6 +2,7 @@ package dev.gateguardian.kodegen.rust
 
 import dev.gateguardian.kodegen.testing.assertSourceFile
 import dev.gateguardian.kodegen.testing.braceEmitterContract
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 
 class RsEmitterTest : FunSpec() {
@@ -222,6 +223,22 @@ class RsEmitterTest : FunSpec() {
                         }
                         """,
                 )
+            }
+
+            test("rejects mixing named fields and tuple fields in RsStructSpec") {
+                val e = RsEmitter()
+                shouldThrow<IllegalArgumentException> {
+                    e.struct("Mixed1") {
+                        field("a", RsType.I32)
+                        tupleField(RsType.I32)
+                    }
+                }
+                shouldThrow<IllegalArgumentException> {
+                    e.struct("Mixed2") {
+                        tupleField(RsType.I32)
+                        field("a", RsType.I32)
+                    }
+                }
             }
         }
     }

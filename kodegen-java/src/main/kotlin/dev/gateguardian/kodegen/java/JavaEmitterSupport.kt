@@ -1,9 +1,12 @@
 package dev.gateguardian.kodegen.java
 
 import dev.gateguardian.kodegen.core.BraceEmitter
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.core.SourceFile
+import dev.gateguardian.kodegen.core.joinToSnippet
 import dev.gateguardian.kodegen.jvm.JvmAnnotation
 import dev.gateguardian.kodegen.jvm.JvmType
+import kotlin.reflect.KClass
 
 internal fun JavaEmitter.emitModifiers(modifiers: List<JavaModifier>) {
     if (modifiers.isNotEmpty()) {
@@ -92,20 +95,73 @@ internal fun JavaEmitter.emitThrowsClause(throws: List<JvmType>) {
 public fun BraceEmitter<JavaEmitter>.BlockChain.catch(
     exceptionType: JvmType,
     varName: String = "e",
-    body: JavaEmitter.() -> Unit,
-): BraceEmitter<JavaEmitter>.BlockChain =
-    chain("catch (%T %L)", exceptionType, JavaSyntax.escapeIdent(varName), body = body)
+    body: (JavaEmitter.() -> Unit)? = null,
+): BraceEmitter<JavaEmitter>.BlockChain {
+    val safeVar = JavaSyntax.escapeIdent(varName)
+    return if (body == null) {
+        chainEmpty("catch (%T %L)", exceptionType, safeVar)
+    } else {
+        chain("catch (%T %L)", exceptionType, safeVar, body = body)
+    }
+}
 
 public fun BraceEmitter<JavaEmitter>.BlockChain.catch(
     exceptionType: String,
     varName: String = "e",
-    body: JavaEmitter.() -> Unit,
+    body: (JavaEmitter.() -> Unit)? = null,
 ): BraceEmitter<JavaEmitter>.BlockChain = catch(JavaTypes.parse(exceptionType), varName, body)
 
 public inline fun <reified E : Throwable> BraceEmitter<JavaEmitter>.BlockChain.catch(
     varName: String = "e",
-    noinline body: JavaEmitter.() -> Unit,
+    noinline body: (JavaEmitter.() -> Unit)? = null,
 ): BraceEmitter<JavaEmitter>.BlockChain = catch(javaType<E>(), varName, body)
+
+/** Appends a Java 7+ multi-catch block (`catch (A | B e)`). */
+public fun BraceEmitter<JavaEmitter>.BlockChain.catchMulti(
+    first: JvmType,
+    second: JvmType,
+    vararg more: JvmType,
+    varName: String = "e",
+    body: (JavaEmitter.() -> Unit)? = null,
+): BraceEmitter<JavaEmitter>.BlockChain = catchMulti(listOf(first, second, *more), varName, body)
+
+/** Appends a Java 7+ multi-catch block (`catch (A | B e)`). */
+public fun BraceEmitter<JavaEmitter>.BlockChain.catchMulti(
+    first: String,
+    second: String,
+    vararg more: String,
+    varName: String = "e",
+    body: (JavaEmitter.() -> Unit)? = null,
+): BraceEmitter<JavaEmitter>.BlockChain = catchMulti(listOf(first, second, *more).map(JavaTypes::parse), varName, body)
+
+/** Appends a Java 7+ multi-catch block (`catch (A | B e)`). */
+public fun BraceEmitter<JavaEmitter>.BlockChain.catchMulti(
+    first: KClass<out Throwable>,
+    second: KClass<out Throwable>,
+    vararg more: KClass<out Throwable>,
+    varName: String = "e",
+    body: (JavaEmitter.() -> Unit)? = null,
+): BraceEmitter<JavaEmitter>.BlockChain = catchMulti(listOf(first, second, *more).map(JavaTypes::of), varName, body)
+
+/**
+ * Appends a catch block for [exceptionTypes] (`catch (A | B e)`).
+ *
+ * Accepts a non-empty list so dynamic callers with a single exception type degrade cleanly to a
+ * standard single-type `catch (A e)`.
+ */
+public fun BraceEmitter<JavaEmitter>.BlockChain.catchMulti(
+    exceptionTypes: List<JvmType>,
+    varName: String = "e",
+    body: (JavaEmitter.() -> Unit)? = null,
+): BraceEmitter<JavaEmitter>.BlockChain {
+    require(exceptionTypes.isNotEmpty()) { "catchMulti requires at least one exception type" }
+    require(exceptionTypes.none { it is JvmType.Primitive }) {
+        "Exception types cannot be primitives: $exceptionTypes"
+    }
+    val unionTypes = exceptionTypes.map { CodeSnippet.of("%T", it) }.joinToSnippet(" | ")
+    val header = CodeSnippet.of("catch (%C %L)", unionTypes, JavaSyntax.escapeIdent(varName))
+    return if (body == null) chainEmpty(header) else chain(header, body = body)
+}
 
 public fun BraceEmitter<JavaEmitter>.BlockChain.finallyBlock(
     body: JavaEmitter.() -> Unit,

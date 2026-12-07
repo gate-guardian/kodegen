@@ -205,6 +205,52 @@ class CppIncludeResolverTest : FunSpec() {
                 shouldThrow<IllegalArgumentException> { resolver.addSystemHeader("") }
                 shouldThrow<IllegalArgumentException> { resolver.addLocalHeader("  ") }
             }
+
+            test("emits pre-include defines before includes and honors sortSystemHeaders/sortLocalHeaders") {
+                val resolver =
+                    CppIncludeResolver(
+                        selfHeader = "api/user.hpp",
+                        isHeaderFile = false,
+                        sortLocalHeaders = false,
+                        sortSystemHeaders = false,
+                    )
+                resolver.addPreIncludeDefine("NOMINMAX")
+                resolver.addPreIncludeDefine("_WIN32_WINNT", "0x0A00")
+                resolver.addPreIncludeDefine("STBI_MALLOC(sz)", "my_malloc(sz)")
+                resolver.addSystemHeader("winsock2.h")
+                resolver.addSystemHeader("windows.h")
+                resolver.addLocalHeader("z_local.hpp")
+                resolver.addLocalHeader("a_local.hpp")
+                resolver.finalizeResolution()
+
+                resolver.renderedHeader() shouldBe
+                    """
+                    #define NOMINMAX
+                    #define _WIN32_WINNT 0x0A00
+                    #define STBI_MALLOC(sz) my_malloc(sz)
+
+                    #include "api/user.hpp"
+                    #include <winsock2.h>
+                    #include <windows.h>
+                    #include "z_local.hpp"
+                    #include "a_local.hpp"
+
+
+                    """.trimIndent()
+
+                shouldThrow<IllegalArgumentException> {
+                    resolver.addPreIncludeDefine("_WIN32_WINNT", "0x0601")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    resolver.addPreIncludeDefine("A B")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    resolver.addPreIncludeDefine("BAD\nNAME")
+                }
+                shouldThrow<IllegalArgumentException> {
+                    resolver.addPreIncludeDefine(" NOMINMAX")
+                }
+            }
         }
     }
 }

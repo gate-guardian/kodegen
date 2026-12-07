@@ -30,11 +30,28 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
             body: S.() -> Unit,
         ): BlockChain = this@BraceEmitter.chain(headerTemplate, *args, body = body)
 
+        public fun chain(
+            header: CodeSnippet,
+            body: S.() -> Unit,
+        ): BlockChain = this@BraceEmitter.chain(header, body = body)
+
+        public fun chainEmpty(
+            headerTemplate: String,
+            vararg args: Any,
+        ): BlockChain = this@BraceEmitter.chainEmpty(headerTemplate, *args)
+
+        public fun chainEmpty(header: CodeSnippet): BlockChain = this@BraceEmitter.chainEmpty(header)
+
         public fun elseIf(
             conditionTemplate: String,
             vararg args: Any,
             body: S.() -> Unit,
         ): BlockChain = chain(formatControlHeader("else if", conditionTemplate), *args, body = body)
+
+        public fun elseIf(
+            condition: CodeSnippet,
+            body: S.() -> Unit,
+        ): BlockChain = chain(formatControlHeaderSnippet("else if", condition), body = body)
 
         public fun elseBlock(body: S.() -> Unit): BlockChain = chain("else", body = body)
     }
@@ -52,17 +69,22 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
         } else {
             emitText("{")
         }
-        emitNewLine()
-        emitIndent(+1)
-        try {
-            self().body()
-        } finally {
-            emitIndent(-1)
+        return finishBlock(body)
+    }
+
+    /** Opens a `{ ... }` block whose header is formatted from [header]. */
+    public fun block(
+        header: CodeSnippet,
+        body: S.() -> Unit,
+    ): BlockChain {
+        onContentAppended()
+        if (header.isNotEmpty()) {
+            emitSnippet(header)
+            emitText(" {")
+        } else {
+            emitText("{")
         }
-        emitText("}")
-        emitNewLine()
-        lastBlockClosePosition = contentPosition
-        return BlockChain()
+        return finishBlock(body)
     }
 
     public fun ifBlock(
@@ -71,17 +93,32 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
         body: S.() -> Unit,
     ): BlockChain = block(formatControlHeader("if", conditionTemplate), *args, body = body)
 
+    public fun ifBlock(
+        condition: CodeSnippet,
+        body: S.() -> Unit,
+    ): BlockChain = block(formatControlHeaderSnippet("if", condition), body = body)
+
     public fun whileBlock(
         conditionTemplate: String,
         vararg args: Any,
         body: S.() -> Unit,
     ): BlockChain = block(formatControlHeader("while", conditionTemplate), *args, body = body)
 
+    public fun whileBlock(
+        condition: CodeSnippet,
+        body: S.() -> Unit,
+    ): BlockChain = block(formatControlHeaderSnippet("while", condition), body = body)
+
     public fun forBlock(
         headerTemplate: String,
         vararg args: Any,
         body: S.() -> Unit,
     ): BlockChain = block(formatControlHeader("for", headerTemplate), *args, body = body)
+
+    public fun forBlock(
+        header: CodeSnippet,
+        body: S.() -> Unit,
+    ): BlockChain = block(formatControlHeaderSnippet("for", header), body = body)
 
     /**
      * Continues an immediately preceding [block] or [chain] on the same closing-brace line
@@ -92,21 +129,41 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
         vararg args: Any,
         body: S.() -> Unit,
     ): BlockChain {
-        check(lastBlockClosePosition == contentPosition && trimTrailingNewLine()) {
-            "Cannot chain '$headerTemplate' after subsequent emissions"
-        }
-        lastBlockClosePosition = -1
-        emitText(" ")
+        prepareChain { headerTemplate }
         emitTemplate(headerTemplate, args)
         emitText(" {")
+        return finishBlock(body)
+    }
+
+    /** Continues an immediately preceding [block] or [chain] using a [CodeSnippet] header. */
+    public fun chain(
+        header: CodeSnippet,
+        body: S.() -> Unit,
+    ): BlockChain {
+        prepareChain { header.preview() }
+        emitSnippet(header)
+        emitText(" {")
+        return finishBlock(body)
+    }
+
+    /** Continues an immediately preceding [block] or [chain] with a compact empty `{}` body. */
+    public fun chainEmpty(
+        headerTemplate: String,
+        vararg args: Any,
+    ): BlockChain {
+        prepareChain { headerTemplate }
+        emitTemplate(headerTemplate, args)
+        emitText(" {}")
         emitNewLine()
-        emitIndent(+1)
-        try {
-            self().body()
-        } finally {
-            emitIndent(-1)
-        }
-        emitText("}")
+        lastBlockClosePosition = contentPosition
+        return BlockChain()
+    }
+
+    /** Continues an immediately preceding [block] or [chain] with a compact empty `{}` body using [header]. */
+    public fun chainEmpty(header: CodeSnippet): BlockChain {
+        prepareChain { header.preview() }
+        emitSnippet(header)
+        emitText(" {}")
         emitNewLine()
         lastBlockClosePosition = contentPosition
         return BlockChain()
@@ -119,11 +176,21 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
     ): S {
         onContentAppended()
         emitTemplate(template, args)
-        if (statementTerminator.isNotEmpty()) {
-            emitText(statementTerminator)
-        }
-        emitNewLine()
-        return self()
+        return terminateStatement()
+    }
+
+    /** Appends a statement formatted from [snippet], terminated with [statementTerminator] and a newline. */
+    public fun stmt(snippet: CodeSnippet): S {
+        onContentAppended()
+        emitSnippet(snippet)
+        return terminateStatement()
+    }
+
+    /** Appends raw text without parsing `%` placeholders, terminated with [statementTerminator] and a newline. */
+    public fun rawStmt(rawText: String): S {
+        onContentAppended()
+        appendRawOps(ops, rawText)
+        return terminateStatement()
     }
 
     /** Appends a bare `return` statement. */
@@ -136,6 +203,12 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
     ): S {
         emitRaw("return ")
         return stmt(template, *args)
+    }
+
+    /** Appends a `return <expr>` statement formatted from [snippet]. */
+    public fun ret(snippet: CodeSnippet): S {
+        emitRaw("return ")
+        return stmt(snippet)
     }
 
     /** Emits a `{ ... }` declaration body that cannot be followed by [chain]. */
@@ -152,6 +225,45 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
         emitText("}")
         emitNewLine()
         lastBlockClosePosition = -1
+        return self()
+    }
+
+    /** Emits a compact `{}` declaration body that cannot be followed by [chain]. */
+    protected fun emptyBodyBlock(): S {
+        onContentAppended()
+        emitText("{}")
+        emitNewLine()
+        lastBlockClosePosition = -1
+        return self()
+    }
+
+    private fun prepareChain(label: () -> String) {
+        check(lastBlockClosePosition == contentPosition && trimTrailingNewLine()) {
+            "Cannot chain '${label()}' after subsequent emissions"
+        }
+        lastBlockClosePosition = -1
+        emitText(" ")
+    }
+
+    private fun finishBlock(body: S.() -> Unit): BlockChain {
+        emitNewLine()
+        emitIndent(+1)
+        try {
+            self().body()
+        } finally {
+            emitIndent(-1)
+        }
+        emitText("}")
+        emitNewLine()
+        lastBlockClosePosition = contentPosition
+        return BlockChain()
+    }
+
+    private fun terminateStatement(): S {
+        if (statementTerminator.isNotEmpty()) {
+            emitText(statementTerminator)
+        }
+        emitNewLine()
         return self()
     }
 
@@ -198,4 +310,21 @@ public abstract class BraceEmitter<S : BraceEmitter<S>> protected constructor(
         keyword: String,
         exprTemplate: String,
     ): String = if (parenthesizeControlFlow) "$keyword ($exprTemplate)" else "$keyword $exprTemplate"
+
+    private fun formatControlHeaderSnippet(
+        keyword: String,
+        expr: CodeSnippet,
+    ): CodeSnippet =
+        if (parenthesizeControlFlow) {
+            codeSnippet {
+                addRaw("$keyword (")
+                add(expr)
+                addRaw(")")
+            }
+        } else {
+            codeSnippet {
+                addRaw("$keyword ")
+                add(expr)
+            }
+        }
 }

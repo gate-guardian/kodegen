@@ -144,6 +144,8 @@ public fun cppFile(
     isHeaderFile: Boolean = fileName.endsWith(".hpp") || fileName.endsWith(".h"),
     namespace: String = "",
     pointerStyle: CppPointerStyle = CppPointerStyle.ATTACH_TYPE,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
     body: CppEmitter.() -> Unit,
 ): SourceFile {
     val escapedNs = if (namespace.isEmpty()) "" else escapeCppQualified(namespace)
@@ -154,6 +156,8 @@ public fun cppFile(
             autoEmitHeaders = autoHeaders,
             pointerStyle = pointerStyle,
             currentNamespace = escapedNs,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     val emitter =
         CppEmitter(resolver, pointerStyle).apply {

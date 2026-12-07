@@ -3,10 +3,13 @@
 package dev.gateguardian.kodegen.c
 
 import dev.gateguardian.kodegen.core.BraceEmitter
+import dev.gateguardian.kodegen.core.CodeSnippet
 import dev.gateguardian.kodegen.core.InternalKodegenApi
 import dev.gateguardian.kodegen.core.KodegenInternal
 import dev.gateguardian.kodegen.core.SourceFile
 import dev.gateguardian.kodegen.core.SymbolRef
+
+private val C_IDENTIFIER_REGEX = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
 
 /**
  * Structured C11 source and header emitter.
@@ -34,6 +37,15 @@ public class CEmitter(
 
     public fun requireLocalHeader(header: String): CEmitter {
         resolver.addLocalHeader(header)
+        return self()
+    }
+
+    /** Registers a `#define` emitted before auto-resolved `#include` directives. */
+    public fun requirePreIncludeDefine(
+        name: String,
+        value: String? = null,
+    ): CEmitter {
+        resolver.addPreIncludeDefine(name, value)
         return self()
     }
 
@@ -105,24 +117,65 @@ public class CEmitter(
         name: String,
         typedefName: String = name,
         spec: CStructSpec.() -> Unit,
+    ): CEmitter = emitCompositeDecl(CCompositeKind.STRUCT, name, typedefName, CStructSpec().apply(spec))
+
+    public fun union(
+        name: String,
+        typedefName: String = name,
+        spec: CUnionSpec.() -> Unit,
+    ): CEmitter = emitCompositeDecl(CCompositeKind.UNION, name, typedefName, CUnionSpec().apply(spec))
+
+    /** Emits a local anonymous union variable (`union { ... } varName;`) for type-punning casts. */
+    public fun unionVar(
+        varName: String,
+        spec: CUnionSpec.() -> Unit,
     ): CEmitter {
-        val safeName = CSyntax.escapeIdent(name)
-        val safeTypedef = CSyntax.escapeIdent(typedefName)
-        resolver.registerLocalStruct(safeTypedef)
-        val built = CStructSpec().apply(spec)
-        val selfReferential =
-            built.fields.any {
-                containsStructRef(it.type, safeTypedef) || containsStructRef(it.type, typedefName)
-            }
-        if (selfReferential) {
-            rawLine("typedef struct $safeName $safeTypedef;")
-            rawLine("struct $safeName {")
-            emitStructFields(built.fields)
-            return rawLine("};")
+        val safeVar = CSyntax.escapeIdent(varName)
+        val built = CUnionSpec().apply(spec)
+        val attrPart = if (built.attributes.isEmpty()) "" else " ${built.attributes.joinToString(" ")}"
+        built.packAlignment?.let { unindentedRawLine("#pragma pack(push, $it)") }
+        rawLine("union$attrPart {")
+        emitCompositeFields(built.fields)
+        rawLine("} $safeVar;")
+        built.packAlignment?.let { unindentedRawLine("#pragma pack(pop)") }
+        return self()
+    }
+
+    /**
+     * Emits a compile-time assertion. Defaults to `static_assert(...)` with automatic `<assert.h>`
+     * inclusion (compatible with both C11 and C++ headers); pass [keyword] such as `"_Static_assert"`
+     * or a project macro to customize without adding `<assert.h>`.
+     */
+    public fun staticAssert(
+        conditionTemplate: String,
+        message: String,
+        vararg args: Any,
+        keyword: String = "static_assert",
+    ): CEmitter {
+        beginStaticAssert(keyword)
+        emit(conditionTemplate, *args)
+        return rawLine(", ${CSyntax.quoteString(message)});")
+    }
+
+    public fun staticAssert(
+        condition: CodeSnippet,
+        message: String,
+        keyword: String = "static_assert",
+    ): CEmitter {
+        beginStaticAssert(keyword)
+        emit(condition)
+        return rawLine(", ${CSyntax.quoteString(message)});")
+    }
+
+    private fun beginStaticAssert(keyword: String) {
+        require(keyword.isNotBlank()) { "staticAssert keyword must not be blank" }
+        require(C_IDENTIFIER_REGEX.matches(keyword)) {
+            "staticAssert keyword must be a valid C identifier: '$keyword'"
         }
-        rawLine("typedef struct $safeName {")
-        emitStructFields(built.fields)
-        return rawLine("} $safeTypedef;")
+        if (keyword == "static_assert") {
+            requireSystemHeader("assert.h")
+        }
+        emitRaw("$keyword(")
     }
 
     public fun enum(
@@ -234,6 +287,8 @@ public fun cFile(
     autoHeaders: Boolean = true,
     isHeaderFile: Boolean = fileName.endsWith(".h"),
     pointerStyle: CPointerStyle = CPointerStyle.ATTACH_NAME,
+    sortLocalHeaders: Boolean = true,
+    sortSystemHeaders: Boolean = true,
     body: CEmitter.() -> Unit,
 ): SourceFile {
     val resolver =
@@ -242,6 +297,8 @@ public fun cFile(
             isHeaderFile = isHeaderFile,
             autoEmitHeaders = autoHeaders,
             pointerStyle = pointerStyle,
+            sortLocalHeaders = sortLocalHeaders,
+            sortSystemHeaders = sortSystemHeaders,
         )
     val emitter = CEmitter(resolver, pointerStyle)
     emitter.body()
