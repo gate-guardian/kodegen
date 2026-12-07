@@ -229,7 +229,7 @@ pub const Header = extern struct {
 
 - **Automatic dependency resolution** — `import`, `use`, `@import`, and `#include` directives are inferred from the types you reference and emitted sorted.
 - **Lossless identifier escaping** — Kotlin backticks, Rust `r#`, Zig `@"..."`, and `_` suffixes for Java/C/C++ reserved words are applied automatically.
-- **Statement templates** — `stmt`, `ret`, `expr`, `let`, and `code` accept `%L` (literal), `%S` (string literal), and `%T` (type reference, also tracked for imports) placeholders.
+- **Statement templates** — `stmt`, `ret`, `expr`, `let`, and `code` accept `%L` (literal), `%S` (string literal), `%T` (type reference, also tracked for imports), and `%C` (nested `CodeSnippet`) placeholders.
 - **Structured signatures, real control flow** — spec lambdas carry `doc`, annotations, modifiers, and reified `param`/`returns` helpers; `body {}` blocks get `if`/`else`/`while`/`for`, `try`/`catch`, and language-idiomatic `match`/`switch`/`defer`/`errdefer`.
 
 ## Development
