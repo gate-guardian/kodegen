@@ -25,8 +25,10 @@ plugins {
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val junitJupiter = libs.findLibrary("junit-jupiter").orElseThrow()
 val junitPlatformLauncher = libs.findLibrary("junit-platform-launcher").orElseThrow()
+val kotestRunner = libs.findLibrary("kotest-runner").orElseThrow()
+val kotestAssertions = libs.findLibrary("kotest-assertions").orElseThrow()
+val kotestProperty = libs.findLibrary("kotest-property").orElseThrow()
 val warningsAsErrors =
     providers
         .gradleProperty("warningsAsErrors")
@@ -55,7 +57,9 @@ tasks.withType<JavaCompile>().configureEach {
 
 pluginManager.withPlugin("java-test-fixtures") {
     dependencies {
-        add("testFixturesApi", junitJupiter)
+        add("testFixturesApi", kotestRunner)
+        add("testFixturesApi", kotestAssertions)
+        add("testFixturesApi", kotestProperty)
     }
     val javaComponent = components["java"] as AdhocComponentWithVariants
     javaComponent.withVariantsFromConfiguration(configurations["testFixturesApiElements"]) {
@@ -67,7 +71,9 @@ pluginManager.withPlugin("java-test-fixtures") {
 }
 
 dependencies {
-    add("testImplementation", junitJupiter)
+    add("testImplementation", kotestRunner)
+    add("testImplementation", kotestAssertions)
+    add("testImplementation", kotestProperty)
     if (project.path != ":kodegen-core") {
         add("testImplementation", testFixtures(project(":kodegen-core")))
     }

@@ -1,50 +1,198 @@
 package dev.gateguardian.kodegen.c
 
-import dev.gateguardian.kodegen.testing.BraceEmitterContract
 import dev.gateguardian.kodegen.testing.assertSourceFile
-import org.junit.jupiter.api.Nested
-import org.junit.jupiter.api.Test
+import dev.gateguardian.kodegen.testing.braceEmitterContract
+import io.kotest.core.spec.style.FunSpec
 
-class CEmitterTest {
-    @Nested
-    internal inner class Contract : BraceEmitterContract<CEmitter> {
-        override fun newEmitter(): CEmitter = CEmitter()
+class CEmitterTest : FunSpec() {
+    init {
+        include(
+            braceEmitterContract(
+                newEmitter = { CEmitter() },
+                renderEmitter = { it.render() },
+                emitDeclaration = { it.function("demo", CType.VOID) {} },
+                expectedStatementTerminator = ";",
+            ),
+        )
 
-        override fun renderEmitter(emitter: CEmitter): String = emitter.render()
-
-        override fun emitDeclaration(emitter: CEmitter) {
-            emitter.function("demo", CType.VOID) {}
-        }
-
-        override val expectedStatementTerminator: String = ";"
-    }
-
-    @Nested
-    inner class FreeFormFiles {
-        @Test
-        fun `emits free-form header with guards extern-C calling conventions labels and unused params`() {
-            val file =
-                cFile("demo.h", autoHeaders = false) {
-                    doc("Line 1\nLine 2", "glob */ safe")
-                    includeGuard("DEMO_H") {
-                        includeSystem("stdint.h")
-                        includeLocal("common.h")
-                        define("DEMO_API_VERSION", "1")
-                        blankLine()
-                        externC {
-                            emitDemoExternCBody()
+        context("free-form files") {
+            test("emits free-form header with guards extern-C calling conventions labels and unused params") {
+                val file =
+                    cFile("demo.h", autoHeaders = false) {
+                        doc("Line 1\nLine 2", "glob */ safe")
+                        includeGuard("DEMO_H") {
+                            includeSystem("stdint.h")
+                            includeLocal("common.h")
+                            define("DEMO_API_VERSION", "1")
+                            blankLine()
+                            externC {
+                                emitDemoExternCBody()
+                            }
                         }
                     }
-                }
 
-            assertDemoHeader(file)
+                assertDemoHeader(file)
+            }
         }
 
-        private fun assertDemoHeader(file: dev.gateguardian.kodegen.core.SourceFile) {
-            assertSourceFile(
-                file,
-                "demo.h",
-                """
+        context("structs, enums and typedefs") {
+            test("emits regular structs self-referential structs enums and function-pointer typedefs") {
+                val cb =
+                    CType.fnPtr(
+                        returnType = CType.VOID,
+                        params = listOf(CParam(CType.VOID_PTR, "ctx"), CParam(CType.INT32, "code")),
+                    )
+
+                val file =
+                    cFile("types.h") {
+                        requireSystemHeader("errno.h")
+                        requireLocalHeader("common.h")
+
+                        struct("Pair", typedefName = "Pair") {
+                            field(CType.INT32, "first")
+                            field(CType.CONST_CHAR_PTR, "second")
+                        }
+                        blankLine()
+                        struct("node_s", typedefName = "Node") {
+                            field(CType.structRef("Node").ptr, "next")
+                            field(cb, "on_event")
+                        }
+                        blankLine()
+                        enum("op_mode_e", typedefName = "OpMode") {
+                            entry("OP_MOD", "10 % 3")
+                            entry("OP_NONE", 0)
+                        }
+                        blankLine()
+                        typedef(cb, "NodeCallback")
+                        typedef(cb[4], "NodeCallbackTable")
+                    }
+
+                assertSourceFile(
+                    file,
+                    "types.h",
+                    """
+                        #include <errno.h>
+                        #include <stdint.h>
+                        #include "common.h"
+
+                        typedef struct Pair {
+                            int32_t first;
+                            const char *second;
+                        } Pair;
+
+                        typedef struct node_s Node;
+                        struct node_s {
+                            Node *next;
+                            void (*on_event)(void *ctx, int32_t code);
+                        };
+
+                        typedef enum op_mode_e {
+                            OP_MOD = 10 % 3,
+                            OP_NONE = 0
+                        } OpMode;
+
+                        typedef void (*NodeCallback)(void *ctx, int32_t code);
+                        typedef void (*NodeCallbackTable[4])(void *ctx, int32_t code);
+                        """,
+                )
+            }
+
+            test("escapes C keywords across declarations and keeps directives unindented") {
+                val file =
+                    cFile("kw.h", autoHeaders = false) {
+                        indented {
+                            includeSystem("stdint.h")
+                            includeLocal("common.h")
+                            define("FLAG")
+                        }
+                        struct("struct", typedefName = "switch") {
+                            field(CType.UINT8[16], "register")
+                        }
+                        enum("enum", typedefName = "typedef") {
+                            entry("default", 0)
+                        }
+                        typedef(CType.INT32, "return")
+                        function("inline") {
+                            returns(CType.INT32)
+                            param(CType.INT32, "extern")
+                            body {
+                                voidUnused("extern")
+                                gotoLabel("goto")
+                                label("goto")
+                                ret("0")
+                            }
+                        }
+                    }
+
+                assertSourceFile(
+                    file,
+                    "kw.h",
+                    """
+                        #include <stdint.h>
+                        #include "common.h"
+                        #define FLAG
+                        typedef struct struct_ {
+                            uint8_t register_[16];
+                        } switch_;
+                        typedef enum enum_ {
+                            default_ = 0
+                        } typedef_;
+                        typedef int32_t return_;
+                        int32_t inline_(int32_t extern_) {
+                            (void)extern_;
+                            goto goto_;
+                        goto_:
+                            return 0;
+                        }
+                        """,
+                )
+            }
+
+            test("emits valid array pointers, functions returning fn ptrs, and nested fn ptrs") {
+                val retFn = CType.fnPtr(returnType = CType.INT32, params = listOf(CParam(CType.VOID_PTR)))
+                val nestedFn =
+                    CType.fnPtr(
+                        returnType = CType.fnPtr(returnType = CType.VOID, params = listOf(CParam(CType.INT))),
+                    )
+
+                val file =
+                    cFile("complex.h") {
+                        fileHeader("Complex C types")
+                        struct("Holder") {
+                            field(CType.INT32[4].ptr, "rows")
+                            field(nestedFn, "nested")
+                        }
+                        typedef(CType.INT32[4].ptr, "Int4Ptr")
+                        function("get_handler") {
+                            returns(retFn)
+                        }
+                    }
+
+                assertSourceFile(
+                    file,
+                    "complex.h",
+                    """
+                        /* Complex C types */
+
+                        #include <stdint.h>
+
+                        typedef struct Holder {
+                            int32_t (*rows)[4];
+                            void (*(*nested)(void))(int);
+                        } Holder;
+                        typedef int32_t (*Int4Ptr)[4];
+                        int32_t (*get_handler(void))(void *);
+                        """,
+                )
+            }
+        }
+    }
+
+    private fun assertDemoHeader(file: dev.gateguardian.kodegen.core.SourceFile) {
+        assertSourceFile(
+            file,
+            "demo.h",
+            """
                 /*
                  * Line 1
                  * Line 2
@@ -88,201 +236,44 @@ class CEmitterTest {
 
                 #endif /* DEMO_H */
                 """,
-            )
-        }
-
-        private fun CEmitter.emitDemoExternCBody() {
-            function("demo_name") {
-                returns(CType.CONST_CHAR_PTR)
-                export("DEMO_EXPORT")
-            }
-            function("demo_zero", CType.INT32, exportMacro = "DEMO_EXPORT") {
-                ret("0")
-            }
-            function("demo_add") {
-                doc("Adds two integers safely */ guarded")
-                export("DEMO_EXPORT")
-                returns(CType.INT32)
-                param(CType.INT32, "a")
-                param(CType.INT32.ptr(constTarget = true), "b")
-                body {
-                    ifBlock("b == NULL") {
-                        gotoLabel("cleanup")
-                    }
-                    ret("a")
-                    label("cleanup")
-                    ret("-1")
-                }
-            }
-            blankLine()
-            function("demo_abi_entry") {
-                export("DEMO_EXPORT")
-                callingConvention("DEMO_CALL")
-                returns("int32_t")
-                param(CType.VOID_PTR, "ctx")
-                param(CType.INT32, "code")
-                multilineParams()
-                body {
-                    voidUnused("ctx", "code")
-                    ret("1")
-                }
-            }
-        }
+        )
     }
 
-    @Nested
-    inner class StructsEnumsAndTypedefs {
-        @Test
-        fun `emits regular structs self-referential structs enums and function-pointer typedefs`() {
-            val cb =
-                CType.fnPtr(
-                    returnType = CType.VOID,
-                    params = listOf(CParam(CType.VOID_PTR, "ctx"), CParam(CType.INT32, "code")),
-                )
-
-            val file =
-                cFile("types.h") {
-                    requireSystemHeader("errno.h")
-                    requireLocalHeader("common.h")
-
-                    struct("Pair", typedefName = "Pair") {
-                        field(CType.INT32, "first")
-                        field(CType.CONST_CHAR_PTR, "second")
-                    }
-                    blankLine()
-                    struct("node_s", typedefName = "Node") {
-                        field(CType.structRef("Node").ptr, "next")
-                        field(cb, "on_event")
-                    }
-                    blankLine()
-                    enum("op_mode_e", typedefName = "OpMode") {
-                        entry("OP_MOD", "10 % 3")
-                        entry("OP_NONE", 0)
-                    }
-                    blankLine()
-                    typedef(cb, "NodeCallback")
-                    typedef(cb[4], "NodeCallbackTable")
-                }
-
-            assertSourceFile(
-                file,
-                "types.h",
-                """
-                #include <errno.h>
-                #include <stdint.h>
-                #include "common.h"
-
-                typedef struct Pair {
-                    int32_t first;
-                    const char *second;
-                } Pair;
-
-                typedef struct node_s Node;
-                struct node_s {
-                    Node *next;
-                    void (*on_event)(void *ctx, int32_t code);
-                };
-
-                typedef enum op_mode_e {
-                    OP_MOD = 10 % 3,
-                    OP_NONE = 0
-                } OpMode;
-
-                typedef void (*NodeCallback)(void *ctx, int32_t code);
-                typedef void (*NodeCallbackTable[4])(void *ctx, int32_t code);
-                """,
-            )
+    private fun CEmitter.emitDemoExternCBody() {
+        function("demo_name") {
+            returns(CType.CONST_CHAR_PTR)
+            export("DEMO_EXPORT")
         }
-
-        @Test
-        fun `escapes C keywords across declarations and keeps directives unindented`() {
-            val file =
-                cFile("kw.h", autoHeaders = false) {
-                    indented {
-                        includeSystem("stdint.h")
-                        includeLocal("common.h")
-                        define("FLAG")
-                    }
-                    struct("struct", typedefName = "switch") {
-                        field(CType.UINT8[16], "register")
-                    }
-                    enum("enum", typedefName = "typedef") {
-                        entry("default", 0)
-                    }
-                    typedef(CType.INT32, "return")
-                    function("inline") {
-                        returns(CType.INT32)
-                        param(CType.INT32, "extern")
-                        body {
-                            voidUnused("extern")
-                            gotoLabel("goto")
-                            label("goto")
-                            ret("0")
-                        }
-                    }
-                }
-
-            assertSourceFile(
-                file,
-                "kw.h",
-                """
-                #include <stdint.h>
-                #include "common.h"
-                #define FLAG
-                typedef struct struct_ {
-                    uint8_t register_[16];
-                } switch_;
-                typedef enum enum_ {
-                    default_ = 0
-                } typedef_;
-                typedef int32_t return_;
-                int32_t inline_(int32_t extern_) {
-                    (void)extern_;
-                    goto goto_;
-                goto_:
-                    return 0;
-                }
-                """,
-            )
+        function("demo_zero", CType.INT32, exportMacro = "DEMO_EXPORT") {
+            ret("0")
         }
-
-        @Test
-        fun `emits valid array pointers, functions returning fn ptrs, and nested fn ptrs`() {
-            val retFn = CType.fnPtr(returnType = CType.INT32, params = listOf(CParam(CType.VOID_PTR)))
-            val nestedFn =
-                CType.fnPtr(
-                    returnType = CType.fnPtr(returnType = CType.VOID, params = listOf(CParam(CType.INT))),
-                )
-
-            val file =
-                cFile("complex.h") {
-                    fileHeader("Complex C types")
-                    struct("Holder") {
-                        field(CType.INT32[4].ptr, "rows")
-                        field(nestedFn, "nested")
-                    }
-                    typedef(CType.INT32[4].ptr, "Int4Ptr")
-                    function("get_handler") {
-                        returns(retFn)
-                    }
+        function("demo_add") {
+            doc("Adds two integers safely */ guarded")
+            export("DEMO_EXPORT")
+            returns(CType.INT32)
+            param(CType.INT32, "a")
+            param(CType.INT32.ptr(constTarget = true), "b")
+            body {
+                ifBlock("b == NULL") {
+                    gotoLabel("cleanup")
                 }
-
-            assertSourceFile(
-                file,
-                "complex.h",
-                """
-                /* Complex C types */
-
-                #include <stdint.h>
-
-                typedef struct Holder {
-                    int32_t (*rows)[4];
-                    void (*(*nested)(void))(int);
-                } Holder;
-                typedef int32_t (*Int4Ptr)[4];
-                int32_t (*get_handler(void))(void *);
-                """,
-            )
+                ret("a")
+                label("cleanup")
+                ret("-1")
+            }
+        }
+        blankLine()
+        function("demo_abi_entry") {
+            export("DEMO_EXPORT")
+            callingConvention("DEMO_CALL")
+            returns("int32_t")
+            param(CType.VOID_PTR, "ctx")
+            param(CType.INT32, "code")
+            multilineParams()
+            body {
+                voidUnused("ctx", "code")
+                ret("1")
+            }
         }
     }
 }

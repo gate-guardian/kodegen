@@ -1,8 +1,8 @@
 package dev.gateguardian.kodegen.testing
 
 import dev.gateguardian.kodegen.core.SourceFile
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assumptions.assumeTrue
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,11 +20,7 @@ fun findExecutable(name: String): Path? {
     return null
 }
 
-fun assumeExecutable(name: String): Path {
-    val found = findExecutable(name)
-    assumeTrue(found != null) { "Skipping compiler verification: '$name' not found on PATH" }
-    return found!!
-}
+fun hasExecutable(name: String): Boolean = findExecutable(name) != null
 
 fun writeSourceFiles(
     root: Path,
@@ -53,9 +49,7 @@ fun assertCommandSucceeds(
         process.destroyForcibly()
         throw AssertionError("Command timed out after ${timeoutSeconds}s: ${command.joinToString(" ")}\n$output")
     }
-    assertEquals(
-        0,
-        process.exitValue(),
-        "Command failed (${process.exitValue()}): ${command.joinToString(" ")}\n$output",
-    )
+    withClue("Command failed (${process.exitValue()}): ${command.joinToString(" ")}\n$output") {
+        process.exitValue() shouldBe 0
+    }
 }

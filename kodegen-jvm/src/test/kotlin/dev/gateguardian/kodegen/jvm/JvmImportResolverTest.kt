@@ -1,9 +1,8 @@
 package dev.gateguardian.kodegen.jvm
 
-import dev.gateguardian.kodegen.testing.assertThrows
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Nested
-import org.junit.jupiter.api.Test
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.shouldBe
 
 private object TestJvmDialect : JvmDialect {
     override val implicitPackages: Set<String> = setOf("rt", "java.lang")
@@ -35,53 +34,52 @@ private object TestJvmDialect : JvmDialect {
         }
 }
 
-class JvmImportResolverTest {
-    @Nested
-    inner class CollisionResolution {
-        @Test
-        fun `honors dialect priorities local shadowing and collision qualification`() {
-            val resolver =
-                JvmImportResolver(
-                    currentPackage = "com.app",
-                    dialect = TestJvmDialect,
-                )
-            resolver.registerLocalType("Local")
-            resolver.registerNestedLocalType("Nested")
+class JvmImportResolverTest : FunSpec() {
+    init {
+        context("collision resolution") {
+            test("honors dialect priorities local shadowing and collision qualification") {
+                val resolver =
+                    JvmImportResolver(
+                        currentPackage = "com.app",
+                        dialect = TestJvmDialect,
+                    )
+                resolver.registerLocalType("Local")
+                resolver.registerNestedLocalType("Nested")
 
-            val extLocal = JvmType.parseClassName("com.other.Local")
-            val samePkgNested = JvmType.parseClassName("com.app.Nested")
-            val extNested = JvmType.parseClassName("com.other.Nested")
-            val javaDep = JvmType.parseClassName("java.lang.Deprecated")
-            val rtDep = JvmType.parseClassName("rt.Deprecated")
-            val extList = JvmType.parseClassName("java.util.List")
-            val fooA = JvmType.parseClassName("com.a.Foo")
-            val fooB = JvmType.parseClassName("com.b.Foo")
+                val extLocal = JvmType.parseClassName("com.other.Local")
+                val samePkgNested = JvmType.parseClassName("com.app.Nested")
+                val extNested = JvmType.parseClassName("com.other.Nested")
+                val javaDep = JvmType.parseClassName("java.lang.Deprecated")
+                val rtDep = JvmType.parseClassName("rt.Deprecated")
+                val extList = JvmType.parseClassName("java.util.List")
+                val fooA = JvmType.parseClassName("com.a.Foo")
+                val fooB = JvmType.parseClassName("com.b.Foo")
 
-            val parameterized = extList[JvmType.Wildcard.Out(JvmType.typeVar("T"))]
+                val parameterized = extList[JvmType.Wildcard.Out(JvmType.typeVar("T"))]
 
-            listOf(extLocal, samePkgNested, extNested, javaDep, rtDep, parameterized, fooA, fooB)
-                .forEach(resolver::record)
-            resolver.finalizeResolution()
+                listOf(extLocal, samePkgNested, extNested, javaDep, rtDep, parameterized, fooA, fooB)
+                    .forEach(resolver::record)
+                resolver.finalizeResolution()
 
-            val header = StringBuilder()
-            resolver.emitHeader(header)
-            assertEquals("import java.util.List;\n\n", header.toString())
+                val header = StringBuilder()
+                resolver.emitHeader(header)
+                header.toString() shouldBe "import java.util.List;\n\n"
 
-            assertEquals("com.other.Local", resolver.renderSymbol(extLocal))
-            assertEquals("com.app.Nested", resolver.renderSymbol(samePkgNested))
-            assertEquals("com.other.Nested", resolver.renderSymbol(extNested))
-            assertEquals("java.lang.Deprecated", resolver.renderSymbol(javaDep))
-            assertEquals("Deprecated", resolver.renderSymbol(rtDep))
-            assertEquals("List<out T>", resolver.renderSymbol(parameterized))
-            assertEquals("com.a.Foo", resolver.renderSymbol(fooA))
-            assertEquals("com.b.Foo", resolver.renderSymbol(fooB))
-        }
+                resolver.renderSymbol(extLocal) shouldBe "com.other.Local"
+                resolver.renderSymbol(samePkgNested) shouldBe "com.app.Nested"
+                resolver.renderSymbol(extNested) shouldBe "com.other.Nested"
+                resolver.renderSymbol(javaDep) shouldBe "java.lang.Deprecated"
+                resolver.renderSymbol(rtDep) shouldBe "Deprecated"
+                resolver.renderSymbol(parameterized) shouldBe "List<out T>"
+                resolver.renderSymbol(fooA) shouldBe "com.a.Foo"
+                resolver.renderSymbol(fooB) shouldBe "com.b.Foo"
+            }
 
-        @Test
-        fun `rejects blank local type names`() {
-            val resolver = JvmImportResolver(currentPackage = "com.app", dialect = TestJvmDialect)
-            assertThrows<IllegalArgumentException> { resolver.registerLocalType("   ") }
-            assertThrows<IllegalArgumentException> { resolver.registerNestedLocalType("") }
+            test("rejects blank local type names") {
+                val resolver = JvmImportResolver(currentPackage = "com.app", dialect = TestJvmDialect)
+                shouldThrow<IllegalArgumentException> { resolver.registerLocalType("   ") }
+                shouldThrow<IllegalArgumentException> { resolver.registerNestedLocalType("") }
+            }
         }
     }
 }

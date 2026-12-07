@@ -1,7 +1,8 @@
 package dev.gateguardian.kodegen.testing
 
 import dev.gateguardian.kodegen.core.SourceFile
-import org.junit.jupiter.api.Assertions
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
 
 fun normalizeSource(
     expected: String,
@@ -20,9 +21,9 @@ fun assertSourceEquals(
 ) {
     val normalized = normalizeSource(expected, trailingNewLine)
     if (message == null) {
-        Assertions.assertEquals(normalized, actual)
+        actual shouldBe normalized
     } else {
-        Assertions.assertEquals(normalized, actual, message)
+        withClue(message) { actual shouldBe normalized }
     }
 }
 
@@ -32,7 +33,7 @@ fun assertSourceFile(
     expectedContent: String,
     trailingNewLine: Boolean = true,
 ) {
-    Assertions.assertEquals(expectedPath, actual.relativePath, "Unexpected relativePath")
+    withClue("Unexpected relativePath") { actual.relativePath shouldBe expectedPath }
     assertSourceEquals(
         expected = expectedContent,
         actual = actual.content,
@@ -41,5 +42,28 @@ fun assertSourceFile(
     )
 }
 
-inline fun <reified T : Throwable> assertThrows(noinline block: () -> Unit): T =
-    Assertions.assertThrows(T::class.java) { block() }
+/**
+ * Asserts that [literal] is a well-formed double-quoted string literal: wrapped in `"`, with no
+ * unescaped `"`, and no raw control characters (code < 0x20 or 0x7F) in the interior.
+ */
+fun assertQuotedLiteral(literal: String) {
+    withClue("Expected a double-quoted literal: $literal") {
+        (literal.length >= 2 && literal.first() == '"' && literal.last() == '"') shouldBe true
+    }
+    val interior = literal.substring(1, literal.length - 1)
+    var i = 0
+    while (i < interior.length) {
+        val c = interior[i]
+        if (c == '\\') {
+            withClue("Truncated escape at end of literal: $literal") {
+                (i + 1 < interior.length) shouldBe true
+            }
+            i += 2
+            continue
+        }
+        withClue("Unescaped char '$c' (0x${Integer.toHexString(c.code)}) at index $i in $literal") {
+            (c != '"' && c.code >= 0x20 && c.code != 0x7F) shouldBe true
+        }
+        i++
+    }
+}
