@@ -2,6 +2,8 @@ package dev.gateguardian.kodegen.testing
 
 import dev.gateguardian.kodegen.core.SourceFile
 import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.shouldBe
 import java.io.File
 import java.nio.file.Files
@@ -21,6 +23,23 @@ fun findExecutable(name: String): Path? {
 }
 
 fun hasExecutable(name: String): Boolean = findExecutable(name) != null
+
+/**
+ * Registers a test that verifies generated sources against an external toolchain [executable]
+ * (e.g. `clang`, `rustc`). The test is skipped when the tool is absent from `PATH`. On each run
+ * [work] receives a fresh temporary working directory and the resolved tool path.
+ */
+fun FunSpec.toolchainVerifiedTest(
+    name: String,
+    executable: String,
+    work: suspend (workDir: Path, tool: Path) -> Unit,
+) {
+    val root = tempdir().toPath()
+    test(name).config(enabledIf = { hasExecutable(executable) }) {
+        val tool = requireNotNull(findExecutable(executable)) { "$executable not found on PATH" }
+        work(Files.createTempDirectory(root, "$executable-"), tool)
+    }
+}
 
 fun writeSourceFiles(
     root: Path,

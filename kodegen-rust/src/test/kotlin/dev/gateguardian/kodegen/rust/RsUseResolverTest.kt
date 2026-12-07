@@ -1,6 +1,8 @@
 package dev.gateguardian.kodegen.rust
 
-import dev.gateguardian.kodegen.testing.assertSourceEquals
+import dev.gateguardian.kodegen.testing.assertHeaderEquals
+import dev.gateguardian.kodegen.testing.renderedHeader
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -19,9 +21,7 @@ class RsUseResolverTest : FunSpec() {
                 resolver.record(RsType.path("super::helper::ctx"))
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                assertSourceEquals(
+                resolver.assertHeaderEquals(
                     """
                         use core::ffi::c_void;
                         use std::collections::HashMap;
@@ -33,7 +33,6 @@ class RsUseResolverTest : FunSpec() {
                         use super::helper::ctx;
 
                         """,
-                    header.toString(),
                 )
             }
         }
@@ -51,14 +50,14 @@ class RsUseResolverTest : FunSpec() {
                 listOf(fmtResult, ioResult, extError, arc).forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                header.toString() shouldBe "use std::sync::Arc;\n\n"
-
-                resolver.renderSymbol(fmtResult) shouldBe "std::fmt::Result"
-                resolver.renderSymbol(ioResult) shouldBe "std::io::Result"
-                resolver.renderSymbol(extError) shouldBe "my_crate::Error"
-                resolver.renderSymbol(arc) shouldBe "Arc"
+                val header = resolver.renderedHeader()
+                assertSoftly {
+                    header shouldBe "use std::sync::Arc;\n\n"
+                    resolver.renderSymbol(fmtResult) shouldBe "std::fmt::Result"
+                    resolver.renderSymbol(ioResult) shouldBe "std::io::Result"
+                    resolver.renderSymbol(extError) shouldBe "my_crate::Error"
+                    resolver.renderSymbol(arc) shouldBe "Arc"
+                }
             }
 
             test("detects explicit requireUse collisions aliases and braced groups") {
@@ -78,9 +77,7 @@ class RsUseResolverTest : FunSpec() {
                 listOf(fmtWrite, ioWrite, stdRead, otherSink, otherMod, serdeSer).forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                assertSourceEquals(
+                resolver.assertHeaderEquals(
                     """
                         use std::io::Read;
                         use std::io::Read as IoRead;
@@ -92,14 +89,15 @@ class RsUseResolverTest : FunSpec() {
                         use crate::sink::{Sink, self};
 
                         """,
-                    header.toString(),
                 )
-                resolver.renderSymbol(fmtWrite) shouldBe "std::fmt::Write"
-                resolver.renderSymbol(ioWrite) shouldBe "Write"
-                resolver.renderSymbol(stdRead) shouldBe "Read"
-                resolver.renderSymbol(otherSink) shouldBe "other::Sink"
-                resolver.renderSymbol(otherMod) shouldBe "other::sink"
-                resolver.renderSymbol(serdeSer) shouldBe "Serialize"
+                assertSoftly {
+                    resolver.renderSymbol(fmtWrite) shouldBe "std::fmt::Write"
+                    resolver.renderSymbol(ioWrite) shouldBe "Write"
+                    resolver.renderSymbol(stdRead) shouldBe "Read"
+                    resolver.renderSymbol(otherSink) shouldBe "other::Sink"
+                    resolver.renderSymbol(otherMod) shouldBe "other::sink"
+                    resolver.renderSymbol(serdeSer) shouldBe "Serialize"
+                }
             }
 
             test("rejects blank local type names and use paths") {
@@ -126,17 +124,17 @@ class RsUseResolverTest : FunSpec() {
                     .forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                header.toString() shouldBe "use other::r#type;\n\n"
-
-                resolver.renderSymbol(extMatch) shouldBe "other::r#match"
-                resolver.renderSymbol(extRawMatch) shouldBe "alt::r#match"
-                resolver.renderSymbol(extSelf) shouldBe "other::Self_"
-                resolver.renderSymbol(matchedType) shouldBe "r#type"
-                resolver.renderSymbol(collidingType) shouldBe "alt::r#type"
-                resolver.renderSymbol(aAsync) shouldBe "a::r#async"
-                resolver.renderSymbol(bRawAsync) shouldBe "b::r#async"
+                val header = resolver.renderedHeader()
+                assertSoftly {
+                    header shouldBe "use other::r#type;\n\n"
+                    resolver.renderSymbol(extMatch) shouldBe "other::r#match"
+                    resolver.renderSymbol(extRawMatch) shouldBe "alt::r#match"
+                    resolver.renderSymbol(extSelf) shouldBe "other::Self_"
+                    resolver.renderSymbol(matchedType) shouldBe "r#type"
+                    resolver.renderSymbol(collidingType) shouldBe "alt::r#type"
+                    resolver.renderSymbol(aAsync) shouldBe "a::r#async"
+                    resolver.renderSymbol(bRawAsync) shouldBe "b::r#async"
+                }
             }
         }
     }

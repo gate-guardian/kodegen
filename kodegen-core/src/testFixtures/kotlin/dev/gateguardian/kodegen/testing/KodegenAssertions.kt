@@ -1,6 +1,7 @@
 package dev.gateguardian.kodegen.testing
 
 import dev.gateguardian.kodegen.core.SourceFile
+import dev.gateguardian.kodegen.core.SymbolResolver
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 
@@ -41,6 +42,13 @@ fun assertSourceFile(
         message = "Unexpected content for $expectedPath",
     )
 }
+
+fun SymbolResolver.renderedHeader(): String = StringBuilder().also { emitHeader(it) }.toString()
+
+fun SymbolResolver.assertHeaderEquals(
+    expected: String,
+    trailingNewLine: Boolean = true,
+) = assertSourceEquals(expected, renderedHeader(), trailingNewLine)
 
 /**
  * Asserts that [literal] is a well-formed double-quoted string literal: wrapped in `"`, with no

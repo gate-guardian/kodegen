@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.zig
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withData
@@ -48,18 +49,20 @@ class ZigTypesAndSyntaxTest : FunSpec() {
                 types.forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                resolver.renderSymbol(types[0]) shouldBe "usize"
-                resolver.renderSymbol(types[1]) shouldBe "?[*:0]const u8"
-                resolver.renderSymbol(types[2]) shouldBe "!usize"
-                resolver.renderSymbol(types[3]) shouldBe "ParseError!bool"
-                resolver.renderSymbol(types[4]) shouldBe "*u8"
-                resolver.renderSymbol(types[5]) shouldBe "[*]const u8"
-                resolver.renderSymbol(types[6]) shouldBe "[*c]anyopaque"
-                resolver.renderSymbol(types[7]) shouldBe "[]const u8"
-                resolver.renderSymbol(types[8]) shouldBe "[:0]const u8"
-                resolver.renderSymbol(types[9]) shouldBe "[16]u8"
-                resolver.renderSymbol(types[10]) shouldBe
-                    "fn (ctx: ?*anyopaque, buf: []const u8) callconv(.c) c_int"
+                assertSoftly {
+                    resolver.renderSymbol(types[0]) shouldBe "usize"
+                    resolver.renderSymbol(types[1]) shouldBe "?[*:0]const u8"
+                    resolver.renderSymbol(types[2]) shouldBe "!usize"
+                    resolver.renderSymbol(types[3]) shouldBe "ParseError!bool"
+                    resolver.renderSymbol(types[4]) shouldBe "*u8"
+                    resolver.renderSymbol(types[5]) shouldBe "[*]const u8"
+                    resolver.renderSymbol(types[6]) shouldBe "[*c]anyopaque"
+                    resolver.renderSymbol(types[7]) shouldBe "[]const u8"
+                    resolver.renderSymbol(types[8]) shouldBe "[:0]const u8"
+                    resolver.renderSymbol(types[9]) shouldBe "[16]u8"
+                    resolver.renderSymbol(types[10]) shouldBe
+                        "fn (ctx: ?*anyopaque, buf: []const u8) callconv(.c) c_int"
+                }
             }
 
             test("formats allowzero after pointer sigil and validates pointer combinations") {
@@ -83,9 +86,11 @@ class ZigTypesAndSyntaxTest : FunSpec() {
                 listOf(singleAllowZero, constSingleAllowZero, sentinelManyAllowZero).forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                resolver.renderSymbol(singleAllowZero) shouldBe "*allowzero u8"
-                resolver.renderSymbol(constSingleAllowZero) shouldBe "*allowzero const u8"
-                resolver.renderSymbol(sentinelManyAllowZero) shouldBe "[*:0]allowzero const u8"
+                assertSoftly {
+                    resolver.renderSymbol(singleAllowZero) shouldBe "*allowzero u8"
+                    resolver.renderSymbol(constSingleAllowZero) shouldBe "*allowzero const u8"
+                    resolver.renderSymbol(sentinelManyAllowZero) shouldBe "[*:0]allowzero const u8"
+                }
 
                 shouldThrow<IllegalArgumentException> {
                     ZigType.Pointer(ZigType.U8, kind = ZigType.Pointer.Kind.C, allowZero = true)

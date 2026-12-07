@@ -111,6 +111,16 @@ publishing {
     }
 }
 
+kover {
+    reports {
+        verify {
+            rule {
+                minBound(70)
+            }
+        }
+    }
+}
+
 detekt {
     parallel.set(true)
     buildUponDefaultConfig.set(true)

@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.rust
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withData
@@ -58,17 +59,19 @@ class RsTypesAndSyntaxTest : FunSpec() {
                 types.forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                resolver.renderSymbol(types[0]) shouldBe "u8"
-                resolver.renderSymbol(types[1]) shouldBe "&'a str"
-                resolver.renderSymbol(types[2]) shouldBe "&'buf mut [u8]"
-                resolver.renderSymbol(types[3]) shouldBe "[u8; 32]"
-                resolver.renderSymbol(types[4]) shouldBe "*const c_void"
-                resolver.renderSymbol(types[5]) shouldBe "*mut u8"
-                resolver.renderSymbol(types[6]) shouldBe "Option<Vec<String>>"
-                resolver.renderSymbol(types[7]) shouldBe "HashMap<String, Buffer>"
-                resolver.renderSymbol(types[8]) shouldBe "(u32, bool)"
-                resolver.renderSymbol(types[9]) shouldBe "(i64,)"
-                resolver.renderSymbol(types[10]) shouldBe "unsafe extern \"C\" fn(*const u8, usize) -> i32"
+                assertSoftly {
+                    resolver.renderSymbol(types[0]) shouldBe "u8"
+                    resolver.renderSymbol(types[1]) shouldBe "&'a str"
+                    resolver.renderSymbol(types[2]) shouldBe "&'buf mut [u8]"
+                    resolver.renderSymbol(types[3]) shouldBe "[u8; 32]"
+                    resolver.renderSymbol(types[4]) shouldBe "*const c_void"
+                    resolver.renderSymbol(types[5]) shouldBe "*mut u8"
+                    resolver.renderSymbol(types[6]) shouldBe "Option<Vec<String>>"
+                    resolver.renderSymbol(types[7]) shouldBe "HashMap<String, Buffer>"
+                    resolver.renderSymbol(types[8]) shouldBe "(u32, bool)"
+                    resolver.renderSymbol(types[9]) shouldBe "(i64,)"
+                    resolver.renderSymbol(types[10]) shouldBe "unsafe extern \"C\" fn(*const u8, usize) -> i32"
+                }
             }
 
             withData(
@@ -94,10 +97,12 @@ class RsTypesAndSyntaxTest : FunSpec() {
                     )
                 valid.forEach(resolver::record)
                 resolver.finalizeResolution()
-                resolver.renderSymbol(valid[0]) shouldBe "Foo"
-                resolver.renderSymbol(valid[1]) shouldBe "Item"
-                resolver.renderSymbol(valid[2]) shouldBe "Bar"
-                resolver.renderSymbol(valid[3]) shouldBe "T"
+                assertSoftly {
+                    resolver.renderSymbol(valid[0]) shouldBe "Foo"
+                    resolver.renderSymbol(valid[1]) shouldBe "Item"
+                    resolver.renderSymbol(valid[2]) shouldBe "Bar"
+                    resolver.renderSymbol(valid[3]) shouldBe "T"
+                }
             }
 
             test("auto-escapes keyword path segments in path and parse while rejecting bare keywords in Path") {

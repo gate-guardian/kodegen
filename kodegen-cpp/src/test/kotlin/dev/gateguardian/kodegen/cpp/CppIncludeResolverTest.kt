@@ -1,6 +1,7 @@
 package dev.gateguardian.kodegen.cpp
 
 import dev.gateguardian.kodegen.core.SymbolRef
+import dev.gateguardian.kodegen.testing.renderedHeader
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -25,9 +26,8 @@ class CppIncludeResolverTest : FunSpec() {
                 resolver.record(meta.ptr)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe
+                val out = resolver.renderedHeader()
+                out shouldBe
                     """
                     #include <cstdint>
                     #include <vector>
@@ -50,9 +50,8 @@ class CppIncludeResolverTest : FunSpec() {
                 resolver.record(CppType.classRef("Helper", namespace = "app", header = "user.hpp").constRef)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe ""
+                val out = resolver.renderedHeader()
+                out shouldBe ""
             }
 
             test("emits forward declarations for explicit opaqueClass and opaqueStruct") {
@@ -62,9 +61,8 @@ class CppIncludeResolverTest : FunSpec() {
                 resolver.record(CppType.classRef("Manual").ptr)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe
+                val out = resolver.renderedHeader()
+                out shouldBe
                     """
                     struct Ctx;
                     namespace app::detail {
@@ -81,9 +79,8 @@ class CppIncludeResolverTest : FunSpec() {
                 defaultResolver.record(defaultEnum)
                 defaultResolver.record(defaultEnum.constRef)
                 defaultResolver.finalizeResolution()
-                val defaultOut = StringBuilder()
-                defaultResolver.emitHeader(defaultOut)
-                defaultOut.toString() shouldBe
+                val defaultOut = defaultResolver.renderedHeader()
+                defaultOut shouldBe
                     """
                     #include "mode.hpp"
 
@@ -124,9 +121,8 @@ class CppIncludeResolverTest : FunSpec() {
                 resolver.addLocalHeader("dropped.hpp")
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe
+                val out = resolver.renderedHeader()
+                out shouldBe
                     """
                     #include <cstdint>
                     #include "dropped.hpp"
@@ -154,9 +150,8 @@ class CppIncludeResolverTest : FunSpec() {
                     )
                 headerResolver.record(localExternal)
                 headerResolver.finalizeResolution()
-                val headerOut = StringBuilder()
-                headerResolver.emitHeader(headerOut)
-                headerOut.toString() shouldBe ""
+                val headerOut = headerResolver.renderedHeader()
+                headerOut shouldBe ""
 
                 val sourceResolver = CppIncludeResolver(selfHeader = "api/user.hpp", isHeaderFile = false)
                 sourceResolver.record(
@@ -169,9 +164,8 @@ class CppIncludeResolverTest : FunSpec() {
                     ),
                 )
                 sourceResolver.finalizeResolution()
-                val sourceOut = StringBuilder()
-                sourceResolver.emitHeader(sourceOut)
-                sourceOut.toString() shouldBe
+                val sourceOut = sourceResolver.renderedHeader()
+                sourceOut shouldBe
                     """
                     #include "api/user.hpp"
                     #include "code.hpp"
@@ -189,9 +183,8 @@ class CppIncludeResolverTest : FunSpec() {
                 resolver.record(CppType.classRef("Profile", namespace = "app", header = "profile.hpp").constRef)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe
+                val out = resolver.renderedHeader()
+                out shouldBe
                     """
                     #include "api/user.hpp"
                     #include <cstdint>

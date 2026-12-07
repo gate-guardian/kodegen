@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.zig
 
+import dev.gateguardian.kodegen.testing.renderedHeader
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -19,9 +20,8 @@ class ZigImportResolverTest : FunSpec() {
                 resolver.record(extType)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                header.toString() shouldBe
+                val header = resolver.renderedHeader()
+                header shouldBe
                     """
                     const builtin = @import("builtin");
                     const std = @import("std");
@@ -47,9 +47,8 @@ class ZigImportResolverTest : FunSpec() {
                 resolver.record(ZigType.ALLOCATOR)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe ""
+                val out = resolver.renderedHeader()
+                out shouldBe ""
             }
 
             test("escapes keyword import aliases consistently between import decl and rendered symbol") {
@@ -58,9 +57,8 @@ class ZigImportResolverTest : FunSpec() {
                 resolver.record(sym)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                header.toString() shouldBe
+                val header = resolver.renderedHeader()
+                header shouldBe
                     """
                     const @"test" = @import("test.zig");
 
@@ -77,9 +75,8 @@ class ZigImportResolverTest : FunSpec() {
                 resolver.record(quotedMod)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                header.toString() shouldBe
+                val header = resolver.renderedHeader()
+                header shouldBe
                     """
                     const @"dir\\mod\"v1" = @import("dir\\mod\"v1.zig");
                     const @"foo-bar" = @import("foo-bar.zig");

@@ -1,5 +1,6 @@
 package dev.gateguardian.kodegen.c
 
+import dev.gateguardian.kodegen.testing.renderedHeader
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -18,9 +19,8 @@ class CIncludeResolverTest : FunSpec() {
                 resolver.record(meta)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe
+                val out = resolver.renderedHeader()
+                out shouldBe
                     """
                     #include <stdint.h>
                     #include "meta.h"
@@ -38,9 +38,8 @@ class CIncludeResolverTest : FunSpec() {
                 resolver.record(CType.structRef("SelfType", header = "node.h").ptr())
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe ""
+                val out = resolver.renderedHeader()
+                out shouldBe ""
             }
 
             test(
@@ -51,9 +50,8 @@ class CIncludeResolverTest : FunSpec() {
                 resolver.record(CType.structRef("ManualType").ptr)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe "typedef struct ctx_s Ctx;\n\n"
+                val out = resolver.renderedHeader()
+                out shouldBe "typedef struct ctx_s Ctx;\n\n"
             }
         }
 
@@ -66,9 +64,8 @@ class CIncludeResolverTest : FunSpec() {
                 resolver.record(CType.structRef("Meta", header = "meta.h"))
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe
+                val out = resolver.renderedHeader()
+                out shouldBe
                     """
                     #include "api/widget.h"
                     #include <stdbool.h>
@@ -85,9 +82,8 @@ class CIncludeResolverTest : FunSpec() {
                 resolver.record(CType.INT32)
                 resolver.finalizeResolution()
 
-                val out = StringBuilder()
-                resolver.emitHeader(out)
-                out.toString() shouldBe ""
+                val out = resolver.renderedHeader()
+                out shouldBe ""
             }
 
             test("rejects non-CType SymbolRef and blank header or struct names") {

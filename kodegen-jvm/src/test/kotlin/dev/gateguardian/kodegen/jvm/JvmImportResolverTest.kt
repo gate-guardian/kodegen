@@ -1,5 +1,7 @@
 package dev.gateguardian.kodegen.jvm
 
+import dev.gateguardian.kodegen.testing.renderedHeader
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -61,18 +63,19 @@ class JvmImportResolverTest : FunSpec() {
                     .forEach(resolver::record)
                 resolver.finalizeResolution()
 
-                val header = StringBuilder()
-                resolver.emitHeader(header)
-                header.toString() shouldBe "import java.util.List;\n\n"
+                val header = resolver.renderedHeader()
+                header shouldBe "import java.util.List;\n\n"
 
-                resolver.renderSymbol(extLocal) shouldBe "com.other.Local"
-                resolver.renderSymbol(samePkgNested) shouldBe "com.app.Nested"
-                resolver.renderSymbol(extNested) shouldBe "com.other.Nested"
-                resolver.renderSymbol(javaDep) shouldBe "java.lang.Deprecated"
-                resolver.renderSymbol(rtDep) shouldBe "Deprecated"
-                resolver.renderSymbol(parameterized) shouldBe "List<out T>"
-                resolver.renderSymbol(fooA) shouldBe "com.a.Foo"
-                resolver.renderSymbol(fooB) shouldBe "com.b.Foo"
+                assertSoftly {
+                    resolver.renderSymbol(extLocal) shouldBe "com.other.Local"
+                    resolver.renderSymbol(samePkgNested) shouldBe "com.app.Nested"
+                    resolver.renderSymbol(extNested) shouldBe "com.other.Nested"
+                    resolver.renderSymbol(javaDep) shouldBe "java.lang.Deprecated"
+                    resolver.renderSymbol(rtDep) shouldBe "Deprecated"
+                    resolver.renderSymbol(parameterized) shouldBe "List<out T>"
+                    resolver.renderSymbol(fooA) shouldBe "com.a.Foo"
+                    resolver.renderSymbol(fooB) shouldBe "com.b.Foo"
+                }
             }
 
             test("rejects blank local type names") {
