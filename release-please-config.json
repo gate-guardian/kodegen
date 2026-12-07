@@ -5,7 +5,8 @@
   "changelog-path": "CHANGELOG.md",
   "include-component-in-tag": false,
   "extra-files": [
-    "gradle.properties"
+    "gradle.properties",
+    "README.md"
   ],
   "packages": {
     ".": {

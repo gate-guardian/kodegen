@@ -17,7 +17,9 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("dev.gateguardian.kodegen:kodegen-bom:<version>"))
+    // {x-release-please-start-version}
+    implementation(platform("dev.gateguardian.kodegen:kodegen-bom:0.1.0"))
+    // {x-release-please-end-version}
 
     implementation("dev.gateguardian.kodegen:kodegen-java")   // Java
     implementation("dev.gateguardian.kodegen:kodegen-kotlin") // Kotlin
