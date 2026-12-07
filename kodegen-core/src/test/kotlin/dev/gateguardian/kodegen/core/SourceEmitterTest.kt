@@ -4,6 +4,7 @@ package dev.gateguardian.kodegen.core
 
 import dev.gateguardian.kodegen.testing.BraceEmitterContract
 import dev.gateguardian.kodegen.testing.assertSourceEquals
+import dev.gateguardian.kodegen.testing.assertThrows
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -180,13 +181,13 @@ class SourceEmitterTest {
         @Test
         fun `restores indentation balance when indented or block body throws`() {
             val e = TestBraceEmitter()
-            runCatching {
+            assertThrows<IllegalStateException> {
                 e.indented {
                     e.stmt("inside()")
                     error("boom")
                 }
             }
-            runCatching {
+            assertThrows<IllegalStateException> {
                 e.ifBlock("cond") {
                     stmt("before()")
                     error("boom2")
